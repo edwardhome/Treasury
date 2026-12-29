@@ -1,0 +1,2 @@
+# Optional. Install separately from the official package index.
+fubon-neo==2.5.0

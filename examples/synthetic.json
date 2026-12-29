@@ -1,0 +1,168 @@
+[
+  {
+    "entity": "party",
+    "party_id": "alice",
+    "name": "示範使用者甲"
+  },
+  {
+    "entity": "party",
+    "party_id": "bob",
+    "name": "合成乙"
+  },
+  {
+    "entity": "account",
+    "account_id": "a",
+    "alias": "自管甲",
+    "registrant_id": "bob"
+  },
+  {
+    "entity": "account",
+    "account_id": "b",
+    "alias": "自管乙"
+  },
+  {
+    "entity": "instrument",
+    "instrument_id": "i",
+    "name": "合成資產",
+    "asset_class": "unlisted_equity",
+    "currency": "TWD",
+    "unit": "單位",
+    "symbol": null,
+    "share_class": "ordinary"
+  },
+  {
+    "entity": "lot",
+    "lot_id": "lot",
+    "instrument_id": "i",
+    "original_quantity": "800",
+    "original_cost": "4000",
+    "acquired_on": "2025-01-01"
+  },
+  {
+    "entity": "event",
+    "event_id": "open",
+    "account_id": "a",
+    "instrument_id": "i",
+    "lot_id": "lot",
+    "kind": "acquire",
+    "effective_date": "2025-01-01",
+    "quantity": "800",
+    "amount": "4000"
+  },
+  {
+    "entity": "allocation",
+    "allocation_id": "allocation",
+    "lot_id": "lot",
+    "owner_id": "alice",
+    "quantity": "800",
+    "effective_date": "2025-01-01"
+  },
+  {
+    "entity": "valuation",
+    "valuation_id": "proposal",
+    "instrument_id": "i",
+    "effective_date": "2025-02-01",
+    "price": "9",
+    "currency": "TWD",
+    "method": "reference",
+    "verification": "scenario",
+    "comparable": false,
+    "adopted": false,
+    "share_class": "ordinary"
+  },
+  {
+    "entity": "valuation",
+    "valuation_id": "approved",
+    "instrument_id": "i",
+    "effective_date": "2025-02-01",
+    "price": "9",
+    "currency": "TWD",
+    "method": "reference",
+    "verification": "verified",
+    "comparable": true,
+    "adopted": true,
+    "share_class": "ordinary"
+  },
+  {
+    "entity": "instrument",
+    "instrument_id": "fund",
+    "name": "合成美元基金",
+    "asset_class": "fund",
+    "currency": "USD",
+    "unit": "單位"
+  },
+  {
+    "entity": "lot",
+    "lot_id": "fund-lot",
+    "instrument_id": "fund",
+    "original_quantity": "12.5",
+    "original_cost": "90",
+    "acquired_on": "2025-01-01"
+  },
+  {
+    "entity": "event",
+    "event_id": "fund-buy",
+    "account_id": "a",
+    "instrument_id": "fund",
+    "lot_id": "fund-lot",
+    "kind": "acquire",
+    "effective_date": "2025-01-01",
+    "quantity": "12.5",
+    "amount": "90"
+  },
+  {
+    "entity": "allocation",
+    "allocation_id": "fund-owner",
+    "lot_id": "fund-lot",
+    "owner_id": "alice",
+    "quantity": "12.5",
+    "effective_date": "2025-01-01"
+  },
+  {
+    "entity": "valuation",
+    "valuation_id": "nav",
+    "instrument_id": "fund",
+    "effective_date": "2025-02-01",
+    "price": "8",
+    "currency": "USD",
+    "method": "nav",
+    "verification": "verified",
+    "comparable": true,
+    "adopted": true
+  },
+  {
+    "entity": "instrument",
+    "instrument_id": "custody",
+    "name": "合成代管股權",
+    "asset_class": "unlisted_equity",
+    "currency": "TWD",
+    "unit": "股"
+  },
+  {
+    "entity": "lot",
+    "lot_id": "custody-lot",
+    "instrument_id": "custody",
+    "original_quantity": "100",
+    "original_cost": "500",
+    "acquired_on": "2025-01-01"
+  },
+  {
+    "entity": "event",
+    "event_id": "custody-open",
+    "account_id": "b",
+    "instrument_id": "custody",
+    "lot_id": "custody-lot",
+    "kind": "opening",
+    "effective_date": "2025-01-01",
+    "quantity": "100",
+    "amount": "500"
+  },
+  {
+    "entity": "allocation",
+    "allocation_id": "custody-owner",
+    "lot_id": "custody-lot",
+    "owner_id": "alice",
+    "quantity": "60",
+    "effective_date": "2025-01-01"
+  }
+]

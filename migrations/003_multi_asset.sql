@@ -1,0 +1,18 @@
+ALTER TABLE accounts ADD COLUMN registrant_id TEXT REFERENCES parties(party_id);
+ALTER TABLE accounts ADD COLUMN custodian TEXT;
+CREATE TABLE parties(party_id TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('person','organization')));
+CREATE TABLE instruments(instrument_id TEXT PRIMARY KEY,name TEXT NOT NULL,asset_class TEXT NOT NULL,currency TEXT NOT NULL,unit TEXT NOT NULL,market TEXT,symbol TEXT,share_class TEXT,liquidatable INTEGER NOT NULL DEFAULT 0,stale_after_days INTEGER NOT NULL DEFAULT 30);
+CREATE TABLE sources(source_id TEXT PRIMARY KEY,kind TEXT NOT NULL,label TEXT NOT NULL);
+CREATE TABLE lots(lot_id TEXT PRIMARY KEY,instrument_id TEXT NOT NULL REFERENCES instruments,acquired_on TEXT,original_quantity TEXT NOT NULL,original_cost TEXT,currency TEXT NOT NULL,funder_id TEXT REFERENCES parties,locked_quantity TEXT NOT NULL DEFAULT '0',lock_until TEXT,lock_condition TEXT,history_complete INTEGER NOT NULL DEFAULT 0,needs_review INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
+CREATE TABLE asset_events(event_id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts,instrument_id TEXT NOT NULL REFERENCES instruments,lot_id TEXT REFERENCES lots,kind TEXT NOT NULL,effective_date TEXT NOT NULL,recorded_at TEXT NOT NULL,quantity TEXT,amount TEXT,currency TEXT NOT NULL,fee TEXT,tax TEXT,source_id TEXT NOT NULL REFERENCES sources,external_id TEXT NOT NULL,transfer_id TEXT,related_event_id TEXT REFERENCES asset_events,owner_id TEXT REFERENCES parties,cash_account_id TEXT REFERENCES accounts,net_confirmed INTEGER NOT NULL DEFAULT 0,UNIQUE(source_id,account_id,external_id));
+CREATE INDEX asset_events_lot ON asset_events(lot_id,effective_date);
+CREATE TABLE allocations(allocation_id TEXT PRIMARY KEY,lot_id TEXT NOT NULL REFERENCES lots,owner_id TEXT NOT NULL REFERENCES parties,quantity TEXT NOT NULL,locked_quantity TEXT NOT NULL DEFAULT '0',effective_date TEXT NOT NULL,recorded_at TEXT NOT NULL);
+CREATE INDEX allocations_lot_owner ON allocations(lot_id,owner_id,effective_date);
+CREATE TABLE valuations(valuation_id TEXT PRIMARY KEY,instrument_id TEXT NOT NULL REFERENCES instruments,effective_date TEXT NOT NULL,recorded_at TEXT NOT NULL,price TEXT NOT NULL,currency TEXT NOT NULL,method TEXT NOT NULL,source_id TEXT NOT NULL REFERENCES sources,verification TEXT NOT NULL,comparable INTEGER NOT NULL DEFAULT 0,adopted INTEGER NOT NULL DEFAULT 0,share_class TEXT);
+CREATE TABLE fx_rates(rate_id TEXT PRIMARY KEY,base_currency TEXT NOT NULL,quote_currency TEXT NOT NULL,rate TEXT NOT NULL,effective_date TEXT NOT NULL,recorded_at TEXT NOT NULL,source_id TEXT NOT NULL REFERENCES sources,verification TEXT NOT NULL);
+CREATE TABLE documents(document_id TEXT PRIMARY KEY,relative_path TEXT NOT NULL UNIQUE,sha256 TEXT NOT NULL,event_id TEXT REFERENCES asset_events,recorded_at TEXT NOT NULL);
+CREATE TABLE reviews(review_id TEXT PRIMARY KEY,account_id TEXT,lot_id TEXT,event_id TEXT,category TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL);
+CREATE TABLE event_conflicts(conflict_id TEXT PRIMARY KEY,event_id TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
+INSERT INTO schema_migrations VALUES(3,strftime('%Y-%m-%dT%H:%M:%SZ','now'));
+PRAGMA user_version=3;

@@ -1,0 +1,15 @@
+[Unit]
+Description=Treasury query-only receiver (template; not enabled automatically)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=%h/.local/opt/treasury
+# Replace ACCOUNT only after cutover and query permission checks.
+ExecStart=/usr/bin/python3 %h/.local/opt/treasury/treasury analytics receive --account ACCOUNT --credentials-dir %h/.config/treasury/credentials --allow-live --market --commit
+NoNewPrivileges=true
+# Internal bounded retries stop on validation failures. No automatic restart loop.
+Restart=no

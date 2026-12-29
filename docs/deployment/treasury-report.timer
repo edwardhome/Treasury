@@ -1,0 +1,10 @@
+[Unit]
+Description=Generate a private Treasury report daily
+
+[Timer]
+OnCalendar=*-*-* 20:30:00
+Persistent=true
+Unit=treasury-report.service
+
+[Install]
+WantedBy=timers.target

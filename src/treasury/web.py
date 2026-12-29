@@ -1,0 +1,147 @@
+"""Private-network HTTP viewer of one pre-generated report scope; never opens SQLite."""
+import hashlib
+import ipaddress
+import json
+import re,time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit,parse_qs
+from .paths import Paths, check_path
+from .report import render
+from .sync_core import LedgerError
+
+FILES={'index.html':'text/html; charset=utf-8','report.json':'application/json; charset=utf-8',
+       'assets.csv':'text/csv; charset=utf-8','ledger.csv':'text/csv; charset=utf-8','cashflow.csv':'text/csv; charset=utf-8'}
+
+def bind_address(value):
+    try:address=ipaddress.IPv4Address(value)
+    except ipaddress.AddressValueError:raise LedgerError('explicit_private_ipv4_required') from None
+    networks=('127.0.0.0/8','10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10')
+    if not any(address in ipaddress.ip_network(n) for n in networks):raise LedgerError('private_bind_address_required')
+    return str(address)
+
+class ReportViewer:
+    def __init__(self,paths,owner=None,scope=None):
+        if (owner is None)==(scope is None) or scope not in (None,'all','unassigned'):raise LedgerError('explicit_ownership_scope_required')
+        paths.check(False)
+        self.paths=paths
+        self.scope_id=owner or scope
+        self.root=paths.reports/('scope-'+hashlib.sha256(self.scope_id.encode()).hexdigest()[:16])
+        self.label=owner if owner else ('全部帳戶持有量' if scope=='all' else '未分配／待確認歸屬')
+    def empty_page(self):
+        totals={key:None for key in ('priced_assets','liquidatable_value','available_cash','cumulative_pnl','annual_income','principal_return')}
+        totals.update(excluded_asset_count=0,excluded_income_count=0)
+        data=dict(scope=self.label,as_of='尚無報表',base_currency='TWD',totals=totals,
+                  assets=[],ledger=[],cashflow=[],warnings=[],management=[],report_ready=False,
+                  note='目前尚未發布這個歸屬範圍的報表。建立帳本並完成資料登錄後，由本機產生報表即可在此檢視；這個頁面不會建立或修改帳本。')
+        return render(data).encode('utf-8')
+    def read_model(self,target):
+        parsed=urlsplit(target);query=parse_qs(parsed.query)
+        if parsed.path=='/v1/live':name='live.json';key='live'
+        elif parsed.path=='/v1/performance/monthly':name='monthly.json';key='performance'
+        elif parsed.path=='/v1/intraday':
+            on=query.get('date',[''])[0]
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',on):return 400,'application/json',b'{"error":"date_required"}'
+            from datetime import date
+            try:date.fromisoformat(on)
+            except ValueError:return 400,'application/json',b'{"error":"invalid_date"}'
+            name='intraday-'+on+'.json';key='intraday'
+        else:return 404,'application/json',b'{"error":"not_found"}'
+        if set(query)-({'date'} if key=='intraday' else set()):return 400,'application/json',b'{"error":"unexpected_query"}'
+        root=self.paths.reports/('live-'+hashlib.sha256(self.scope_id.encode()).hexdigest()[:16]);file=root/name
+        try:
+            if root.is_symlink() or file.is_symlink() or file.resolve().parent!=root:raise LedgerError('read_model_symlink')
+            if file.exists():
+                for p in (root,file):check_path(p)
+                data=json.loads(file.read_text())
+            else:
+                status,_,body=self.response('/report.json')
+                if status!=200:return status,'application/json',b'{"error":"not_published"}'
+                report=json.loads(body);analytics=report.get('analytics',{})
+                data=analytics.get(key,{})
+                if key=='intraday':data={'scope':self.scope_id,'as_of':on,'points':data.get(on,[]),'revision':0,'quality':'offline'}
+            if data.get('scope')!=self.scope_id:raise LedgerError('read_model_scope')
+            return 200,'application/json; charset=utf-8',json.dumps(data,ensure_ascii=False).encode()
+        except (OSError,ValueError,KeyError,LedgerError):return 503,'application/json',b'{"error":"read_model_unavailable"}'
+    def response(self,target,method='GET'):
+        if method not in ('GET','HEAD'):return 405,'text/plain; charset=utf-8',b'Read only\n'
+        path=urlsplit(target).path
+        if path.startswith('/v1/'):return self.read_model(target)
+        if path=='/healthz':return 200,'application/json; charset=utf-8',b'{"status":"ok","read_only":true}\n'
+        name='index.html' if path=='/' else path[1:] if path.startswith('/') else ''
+        if name not in FILES:return 404,'text/plain; charset=utf-8',b'Not found\n'
+        current=self.root/'current'
+        try:
+            # Only the current pointer may be a symlink, within this exact scope.
+            if self.root.resolve()!=self.root:raise LedgerError('report_scope_symlink_rejected')
+            if not current.exists():
+                if current.is_symlink():raise LedgerError('report_pointer_broken')
+                if name=='index.html':return 200,FILES[name],self.empty_page()
+                return 404,'text/plain; charset=utf-8',b'Report not published\n'
+            snapshot=current.resolve(strict=True)
+            if snapshot.parent!=self.root or not snapshot.name.startswith('v-'):raise LedgerError('report_pointer_escapes_scope')
+            file=snapshot/name
+            if file.is_symlink() or file.resolve().parent!=snapshot:raise LedgerError('report_file_symlink_rejected')
+            for p in (self.root,snapshot,file):check_path(p)
+            if not file.is_file():return 404,'text/plain; charset=utf-8',b'Not found\n'
+            # Reject a mismatched report even if someone moved it into this scope.
+            metadata=snapshot/'report.json'
+            if metadata.is_symlink():raise LedgerError('report_metadata_symlink_rejected')
+            check_path(metadata)
+            if json.loads(metadata.read_text())['scope_id']!=self.scope_id:raise LedgerError('report_scope_mismatch')
+            return 200,FILES[name],file.read_bytes()
+        except (OSError,ValueError,KeyError,LedgerError):
+            return 503,'text/plain; charset=utf-8','報表暫時無法讀取，請於本機檢查發布狀態。\n'.encode('utf-8')
+
+def handler_for(viewer,host):
+    class Handler(BaseHTTPRequestHandler):
+        server_version='Treasury'
+        sys_version=''
+        def setup(self):
+            self.request.settimeout(10)
+            super().setup()
+        def log_message(self,*args):pass  # No paths, query strings or financial data in logs.
+        def stream(self):
+            self.send_response(200);self.send_header('Content-Type','text/event-stream; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Connection','close');self.end_headers()
+            previous=None
+            try:
+                for _ in range(60):
+                    status,_,body=viewer.read_model('/v1/live')
+                    if status==200 and body!=previous:
+                        data=json.loads(body);self.wfile.write(('id: '+str(data.get('revision',0))+'\ndata: ').encode()+body+b'\n\n');previous=body
+                    else:self.wfile.write(b': heartbeat\n\n')
+                    self.wfile.flush();time.sleep(1)
+            except (OSError,ValueError):pass
+            self.close_connection=True
+        def handle_view(self):
+            if self.command=='GET' and self.path=='/v1/stream' and self.headers.get('Host')==host:
+                self.stream();return
+            if self.headers.get('Host')!=host:
+                status,kind,body=400,'text/plain; charset=utf-8',b'Invalid host\n'
+            else:status,kind,body=viewer.response(self.path,self.command)
+            self.send_response(status)
+            self.send_header('Content-Type',kind)
+            self.send_header('Content-Length',str(len(body)))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Referrer-Policy','no-referrer')
+            self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            if status==405:self.send_header('Allow','GET, HEAD')
+            self.end_headers()
+            if self.command!='HEAD':self.wfile.write(body)
+        do_GET=handle_view
+        do_HEAD=handle_view
+        do_POST=handle_view
+        do_PUT=handle_view
+        do_PATCH=handle_view
+        do_DELETE=handle_view
+        do_OPTIONS=handle_view
+    return Handler
+
+def serve(paths,bind='127.0.0.1',port=50003,owner=None,scope=None):
+    address=bind_address(bind)
+    if not 1024<=port<=65535:raise LedgerError('port_must_be_1024_to_65535')
+    viewer=ReportViewer(paths,owner,scope)
+    with ThreadingHTTPServer((address,port),handler_for(viewer,address+':'+str(port))) as server:
+        print(json.dumps({'read_only':True,'bind':address,'port':port}),flush=True)
+        try:server.serve_forever()
+        except KeyboardInterrupt:pass

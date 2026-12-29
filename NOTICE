@@ -1,0 +1,9 @@
+Required Notice: Copyright 2026 Treasury contributors
+Required Notice: Treasury is licensed under PolyForm Noncommercial License 1.0.0.
+Required Notice: Commercial use requires a separate license from the rights holder.
+
+The unmodified license text is from polyformproject/polyform-licenses,
+release 1.0.0, PolyForm-Noncommercial-1.0.0.md.
+
+Broker SDKs are optional, separately installed dependencies. Their binaries,
+credentials and vendor documentation are not redistributed in this repository.

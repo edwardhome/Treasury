@@ -1,0 +1,11 @@
+[Unit]
+Description=Treasury local close (shares the single-writer lock)
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=/usr/bin/python3 %h/.local/opt/treasury/treasury analytics close --scope all
+NoNewPrivileges=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX

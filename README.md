@@ -1,0 +1,63 @@
+# Treasury
+
+個人自架、單機 SQLite 多資產帳本。每位使用者自行安裝並擁有自己的資料目錄；沒有共用伺服器或雲端帳號。支援通用手動登錄、標準 CSV／JSON、歸屬、批次、估值、備份及離線唯讀報表，另提供富邦台股唯讀查詢接入。
+
+**禁止下單、改單、撤單及資金操作。** 報表不持有憑證、不觸發同步，也不能寫入帳本。
+
+## 授權
+
+原始碼採 [PolyForm Noncommercial 1.0.0](LICENSE)，允許條文所列的非商業用途；商業用途須另外向權利人取得授權。這是限制非商用的 source-available 專案，並非無商用限制的開源授權。散布時保留 [NOTICE](NOTICE)；外部券商 SDK 由使用者自行取得，依其各自條款使用，本倉庫不散布 SDK 二進位檔。
+
+## 快速開始
+
+Python 3.8 以上，離線功能不需要安裝第三方套件。
+
+```bash
+# 在解壓後的程式目錄執行
+python3 treasury doctor --offline
+python3 treasury init
+python3 treasury record --file examples/synthetic.json --dry-run
+# 以下是合成示範；勿匯入正式帳本
+python3 treasury record --file examples/synthetic.json --commit
+python3 treasury report --owner alice --as-of 2025-12-31
+```
+
+更安全的快速預覽：`python3 treasury demo` 永遠建立獨立臨時目錄，不使用正式帳本；輸出報表路徑，可直接離線開啟。
+
+環境變數 `TREASURY_DATA_DIR` 或命令的 `--data-dir` 可以指定**原始碼目錄以外的絕對路徑**。所有命令使用同一路徑解析器；不設定時依 XDG 標準：
+
+| 類型 | 預設目錄 | 內容 |
+|---|---|---|
+| 資料 | `~/.local/share/treasury` | `ledger.sqlite3`、匯入檔、附件、報表、備份 |
+| 設定 | `~/.config/treasury` | 本機設定及憑證位置；設定範例目前僅供人工參考 |
+| 狀態 | `~/.local/state/treasury` | 每本帳本的鎖、SDK 私有工作目錄 |
+
+可設定 `XDG_DATA_HOME`、`XDG_CONFIG_HOME`、`XDG_STATE_HOME`。私人目錄須 0700、檔案須 0600。程式檢查符號連結，拒絕將私人資料放入程式樹。一般命令找不到資料庫即停止；**只有 `init` 建立空庫，重跑不覆寫**。更新或移除程式不會刪除外部使用者資料。
+
+## 行情、分鐘 K 與績效
+
+新增唯讀接收器、同源資料介面、每日快照、分鐘聚合、TWR 月績效與賣出後三方案比較。執行 `python3 treasury analytics demo` 在隔離臨時目錄預覽新版介面；實帳接入及資料口徑見 [行情與績效](docs/ANALYTICS.md)。schema 3 升級需先備份，再執行 `python3 treasury upgrade`，不刪除持倉或原有手動參考價。
+
+## 瀏覽器前端
+
+`python3 treasury serve --bind 127.0.0.1 --port 50003 --scope all` 提供指定範圍的唯讀報表。沒有報表時呈現空白狀態，不會建立帳本。遠端存取及常駐範本見 [部署文件](docs/DEPLOYMENT.md)。
+
+## 登錄與核定
+
+`record` 接受 JSON 物件／陣列或標準 CSV。先預覽，再以 `--commit` 明確提交；每筆都需穩定 ID，重送不重記，相同 ID 不同內容會保留原資料並標示衝突。更正使用 `correct` 保留沖銷與替代紀錄。
+
+資產、帳戶登記人、出資人和經濟歸屬分開。未分配部分只在 `--scope unassigned` 或明確的 `--scope all` 中顯示；不能從帳戶登記人推論歸屬。`report --owner ID` 在伺服端／本機產生時裁切資料，HTML、CSV、JSON 都只有該範圍。
+
+未上市股權以成本暫列；募資報價只作 scenario。必須同時核實、權利可比較且明確採用，才更新參考值。基金採 NAV；缺匯率、價格或歷史會列待補，不捏造完整累積損益。未建立負債資料時只稱總資產。
+
+詳見 [資料登錄](docs/RECORDS.md)、[唯讀同步](docs/SYNC.md)、[復原與遷移](docs/RECOVERY.md)、[安全與發布](docs/SECURITY.md)、[部署範本](docs/DEPLOYMENT.md)、[驗證範圍](docs/VALIDATION.md)。
+
+## 測試與發行
+
+```bash
+python3 scripts/test_offline.py
+# 從允許清單建立乾淨發行目錄，輸出必須在原始碼樹外
+python3 scripts/build_release.py /absolute/external/Treasury-release
+```
+
+測試全部使用自行建立的合成資料，不從私人帳本抽樣。公開倉庫不包含私人交接工單、帳本、輸出、日誌、截圖、憑證或 SDK。非 FIFO 自動成本配對、複雜計息／攤還和遠端備份傳輸尚未實作；富邦真實查詢與串流能力需取得授權後驗證；不提供交易或投資建議。

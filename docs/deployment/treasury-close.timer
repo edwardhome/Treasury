@@ -1,0 +1,10 @@
+[Unit]
+Description=Treasury close fallback (disabled template)
+
+[Timer]
+OnCalendar=*-*-* 18:30:00 Asia/Taipei
+Persistent=false
+Unit=treasury-close.service
+
+[Install]
+WantedBy=timers.target

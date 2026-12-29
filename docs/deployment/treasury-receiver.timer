@@ -1,0 +1,10 @@
+[Unit]
+Description=Treasury daily receiver start (disabled template)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08:30:00 Asia/Taipei
+Persistent=false
+Unit=treasury-receiver.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=Treasury private read-only report viewer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=/usr/bin/python3 %h/.local/opt/treasury/treasury serve --bind 127.0.0.1 --port 50003 --scope all
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
