@@ -66,6 +66,26 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual(result['totals']['priced_assets'],'1500')
         self.assertIsNone(result['analytics']['unified']['price_change_estimate'])
 
+    def test_latest_session_survives_midnight_and_weekend(self):
+        for day in ('2025-02-02', '2025-02-03'):
+            result = build_unified(self.db, self.market, day)['report']['analytics']
+            self.assertEqual(result['unified']['price_day'], '2025-02-01')
+            self.assertEqual(result['unified']['price_change_estimate'], '100')
+            self.assertEqual(result['holdings'][0]['price_change_estimate'], '100')
+
+    def test_mixed_quote_dates_do_not_combine_different_sessions(self):
+        apply_batch(self.db, [
+            dict(entity='instrument', instrument_id='second', name='Synthetic stock', asset_class='listed_stock', currency='TWD', unit='股', symbol='2330'),
+            dict(entity='lot', lot_id='second-lot', instrument_id='second', original_quantity='1', original_cost='10', acquired_on='2025-01-01'),
+            dict(entity='event', event_id='second-open', account_id='a', instrument_id='second', lot_id='second-lot', kind='opening', effective_date='2025-01-01', quantity='1', amount='10'),
+        ], True)
+        self.market['quotes']['2330'] = dict(self.market['quotes']['0050'], symbol='2330', price_day='2025-02-02', price_at='2025-02-02T13:30:00+08:00')
+        result = build_unified(self.db, self.market, '2025-02-03')['report']['analytics']
+        self.assertEqual(result['unified']['price_day'], '2025-02-02')
+        self.assertIsNone(result['unified']['price_change_estimate'])
+        self.assertIn('0050', result['unified']['missing_symbols'])
+        self.assertIsNone(next(g for g in result['holdings'] if g['symbol']=='0050')['price_change_estimate'])
+
     def test_ro_database_is_sufficient(self):
         self.db.close();self.db=connect(self.paths.db,readonly=True)
         self.assertEqual(build_unified(self.db,self.market,'2025-02-01')['scope'],'all')

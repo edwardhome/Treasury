@@ -16,6 +16,9 @@ def market_symbols(report):
 def build_unified(db, market, on):
     report = build_report(db, on, scope='all')
     quotes = market.get('quotes', {})
+    # Use the latest observed session across held symbols, including after midnight.
+    price_day = max((q['price_day'] for symbol, q in quotes.items()
+                     if symbol in market_symbols(report) and q['price_day'] <= on), default=None)
     old_asset_warnings = {(a['lot_id'], w) for a in report['assets'] for w in a['warnings']}
     extra_warnings = [w for w in report['warnings'] if (w.get('lot_id'), w['reason']) not in old_asset_warnings]
     old_priced = number(report['totals']['priced_assets'])
@@ -50,7 +53,7 @@ def build_unified(db, market, on):
                     asset['warnings'].append('行情截至 '+quote['price_day'])
         if asset['asset_class'] == 'listed_stock' and qty > 0:
             quote = quotes.get(symbol) if quoted else None
-            if quote and quote.get('reference_price') is not None and quote['price_day'] == on:
+            if quote and quote.get('reference_price') is not None and quote['price_day'] == price_day:
                 ref = number(quote['reference_price'])
                 estimate += qty * (number(quote['price']) - ref)
                 estimate_base += qty * ref
@@ -73,7 +76,7 @@ def build_unified(db, market, on):
         if quote and group['asset_class'] == 'listed_stock' and group['currency'] == 'TWD':
             group['change_ratio'] = quote['price_change_ratio']
             group['price_at'] = quote['price_at']
-            group['price_change_estimate'] = text(number(group['quantity']) * (number(quote['price']) - number(quote['reference_price']))) if quote.get('reference_price') is not None and quote['price_day'] == on else None
+            group['price_change_estimate'] = text(number(group['quantity']) * (number(quote['price']) - number(quote['reference_price']))) if quote.get('reference_price') is not None and quote['price_day'] == price_day else None
     # Reuse completeness checks; current-share price movement is not full daily P&L.
     daily = snapshot(db, on, 'all', reason='read-only quote preview', commit=False)
     actual = number(daily['daily_pnl'], True, True)
@@ -96,9 +99,10 @@ def build_unified(db, market, on):
         'total_value': text(number(daily['total_value']) + priced-old_priced) if daily['total_value'] is not None else None,
         'unrealized_pnl': None if cost_missing else text(unrealized),
         'available_cash': daily['cash'],
-        'price_change_estimate': None if missing else text(estimate),
+        'price_day': price_day,
+        'price_change_estimate': None if missing or price_day is None else text(estimate),
         'price_change_return': text(estimate/estimate_base) if not missing and estimate_base else None,
-        'estimate_note': '以目前上市櫃股數乘當日價差估算，未含當日買賣、費稅與收益；不是完整投資損益。',
+        'estimate_note': '以目前上市櫃股數乘最近一個交易日價差估算，未含該日買賣、費稅與收益；不是完整投資損益。',
         'api_priced_symbols': sorted(market_symbols(report) & set(quotes)),
         'missing_symbols': missing, 'daily_pnl_reasons': daily['reasons'],
         'quantity_source': 'event_ledger', 'price_source': 'Fubon market data across custodians',

@@ -36,6 +36,8 @@ python3 treasury report --owner alice --as-of 2025-12-31
 
 ## 行情、分鐘 K 與績效
 
+首頁持倉漲跌估算採持有標的行情中最近的交易日期，跨午夜仍保留；不同交易日期的報價不混算。頁面標示交易日，查詢時間以台北時間顯示至分鐘。
+
 新增唯讀接收器、同源資料介面、每日快照、分鐘聚合、TWR 月績效與賣出後三方案比較。執行 `python3 treasury analytics demo` 在隔離臨時目錄預覽新版介面；實帳接入及資料口徑見 [行情與績效](docs/ANALYTICS.md)。schema 3 升級需先備份，再執行 `python3 treasury upgrade`，不刪除持倉或原有手動參考價。
 
 ## 瀏覽器前端
