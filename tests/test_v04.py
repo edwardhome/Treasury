@@ -18,11 +18,11 @@ from adapters.email.gmail import Gmail
 from tests.test_v03 import setup_records,quote
 
 
-def message(kind,qty='20',price='10.50',order='SYNTH1',executed=True,formal_amount='210',fee='2',net='-212',html=True):
+def message(kind,qty='20',price='10.50',order='SYNTH1',executed=True,formal_amount='210',fee='2',net='-212',html=True,fill_time=None):
     msg=EmailMessage();msg['From']='esun@esunsec.com.tw';msg['To']='synthetic@example.invalid'
     msg['Authentication-Results']='mx.google.com; dmarc=pass header.from=esunsec.com.tw'
     if kind=='fill':
-        msg['Subject']='成交回報通知';body='委託書序號：'+order+' 股票名稱：0042合成股票 委託類別：零股買進 成交股數：'+qty+' 股 成交價格：NT$'+price+'元 成交日期：2025/02/03 回報時間：09:30:'+('01' if qty=='10' else '02')
+        msg['Subject']='成交回報通知';body='委託書序號：'+order+' 股票名稱：0042合成股票 委託類別：零股買進 成交股數：'+qty+' 股 成交價格：NT$'+price+'元 成交日期：2025/02/03 回報時間：09:30:'+(fill_time or ('01' if qty=='10' else '02'))
     elif kind=='dca':
         msg['Subject']='股票e指存委託狀況通知';cells=['SYNTHPLAN','日日存','03','合成股票 (0042)','300','2025/01/01','成交' if executed else '未成交',price if executed else '- ',qty if executed else '-']
         body='2025/02/03委託狀況如下表 '+('<table><tr>'+''.join('<td>'+c+'</td>' for c in cells)+'</tr></table>' if html else ' '.join(cells))
@@ -53,7 +53,7 @@ class V04Tests(unittest.TestCase):
     def test_unexecuted_does_not_create_transaction(self):
         self.load('dca',executed=False);self.assertEqual(self.transaction_rows(),[])
     def test_partial_fills_same_order_combine(self):
-        self.load('fill','f1',qty='10');self.load('fill','f2',qty='10',price='11.50')
+        self.load('fill','f1',qty='10');self.load('fill','f2',qty='10',price='11.50',fill_time='03')
         self.load('statement',qty='20',price='11',formal_amount='220',net='-222')
         self.assertEqual(len(self.transaction_rows()),1);self.assertEqual(self.transaction_rows()[0]['fill_count'],2)
     def test_manual_and_dca_separate(self):
@@ -64,6 +64,11 @@ class V04Tests(unittest.TestCase):
     def test_ambiguous_identical_orders_require_review(self):
         self.load('fill','first');self.load('fill','second',order='SYNTH2');self.load('statement')
         self.assertTrue(any('transaction_identity_requires_review' in r['reasons'] for r in self.transaction_rows()))
+    def test_same_execution_id_different_price_requires_review(self):
+        self.load('fill','first');self.load('fill','conflict',price='11.50')
+        self.load('statement')
+        self.assertIn('execution_key_conflict',next(r for r in self.transaction_rows() if r.get('formal'))['reasons'])
+
     def test_same_message_changed_content_rejected(self):
         self.load('fill')
         with self.assertRaises(LedgerError):self.load('fill',qty='30')

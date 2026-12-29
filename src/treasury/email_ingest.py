@@ -15,9 +15,14 @@ def reconcile(db):
     for r in observations.values():groups[(r['date'],r['symbol'],r['side'])].append(r)
     desired={}
     for (on,symbol,side),rows in groups.items():
-        formal=[r for r in rows if r['kind']=='statement'];fills=defaultdict(list)
+        formal=[r for r in rows if r['kind']=='statement'];fills=defaultdict(list);executions={};conflicts=set()
         for r in rows:
-            if r['kind']=='fill':fills[r['order_id']].append(r)
+            if r['kind']!='fill':continue
+            execution=(r['order_id'],r.get('fill_id'))
+            old=executions.get(execution)
+            if old and (old['quantity'],old['price'])!=(r['quantity'],r['price']):conflicts.add(r['order_id'])
+            if not old:executions[execution]=r
+        for r in executions.values():fills[r['order_id']].append(r)
         orders=[]
         for order,parts in fills.items():
             quantity=sum((number(p['quantity']) for p in parts),ZERO)
@@ -41,6 +46,7 @@ def reconcile(db):
             if not trusted:reasons.append('forwarded_original_requires_review')
             if ambiguous or not exact:reasons.append('transaction_identity_requires_review')
             if not consistent:reasons.append('statement_amount_mismatch')
+            if conflicts:reasons.append('execution_key_conflict')
             if exact and any(not p.get('fill_id') for p in exact['parts']):reasons.append('execution_identity_missing')
             transaction={**statement,'transaction_id':identity,'strategy':strategy,'order_id':exact['order_id'] if exact else None,'fill_count':len(exact['parts']) if exact else 0,'sources':sorted(r['observation_id'] for r in sources),'reasons':reasons,'formal':True}
             desired[identity]=transaction
