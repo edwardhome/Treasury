@@ -66,3 +66,24 @@ python3 treasury analytics demo
 ## SDK 依據與待驗
 
 對接官方 [成交回報](https://www.fbs.com.tw/TradeAPI/docs/trading/guide/report_example/)、[行情訂閱](https://www.fbs.com.tw/TradeAPI/docs/market-data/websocket-api/getting-started/)、[trades 格式](https://www.fbs.com.tw/TradeAPI/docs/market-data/websocket-api/market-data-channels/trades/)、[日 K](https://www.fbs.com.tw/TradeAPI/docs/market-data/http-api/historical/candles/) 與 [金鑰權限](https://www.fbs.com.tw/TradeAPI/docs/trading/api-key-apply/)。離線 mock 不等於實帳成功。真實權限、憑證登入、手機／API 跨通路成交、限流、長時連線及券商費稅資料仍須獨立驗收。
+
+## 獨立持倉與行情查詢面板
+
+`python3 scripts/query_portfolio.py --credentials-dir /absolute/private/credentials --allow-live`
+只登入並呼叫 inventories、unrealized_gains_and_loses、init_realtime、intraday.quote，最後登出；
+加上 `--watch` 可持續查詢。此流程不開啟 SQLite，不查成交、不記帳、不改手動參考價、不啟用原本的成交接收器。
+
+整股 today_qty 加零股 odd.today_qty，逐檔與未實現查詢的 today_qty 合計交叉核對；不同時保留原始數量欄位，但數量與市值列待核，不納入已計價小計。
+行情只採實際 lastTrade 或 closePrice/closeTime，不用包含試撮的 lastPrice。每筆保留成交時間，沒有價格不補零。
+查詢結果為指定登入帳戶的持倉，不能推論經濟歸屬；只發布在 all 範圍的 `/v1/broker`，其他歸屬範圍無法取得。
+不把券商快照與事件帳本相加，也不使用舊帳本成本計算不同持倉的損益。
+
+查詢服務在週一至週五 09:00–13:40 約每 1 分鐘更新，其他時段約每 15 分鐘更新；這是輪詢時段設定，不是交易日曆，假日無新成交時仍顯示實際最後成交時間。
+資料讀取與網路延遲會增加間隔，並非逐筆推送。失敗保留最後一次成功快照，標示中斷，不顯示為即時成功。
+網頁每 30 秒只讀本機快照，不會觸發券商請求；離線 HTML 不發請求。
+
+部署範本：`docs/deployment/treasury-quotes.service`（user service，依實際程式位置調整）。
+先完成單次查詢，再啟用常駐服務。Web 服務與查詢服務分開；只有查詢服務讀取私人憑證，輸出不含姓名、完整帳號、身分證或金鑰。
+實機驗收仍需分別記錄盤中持續更新、斷線恢復、跨日與假日情況，盤後成功不代表這些項目已驗證。
+
+沒有系統管理員權限時，可由使用者 crontab 每分鐘執行同一命令並加 `--scheduled`，不加 `--watch`。程序鎖避免重疊；盤後 15 分鐘內的成功快照會跳過查詢。建議外層 `timeout -k 5s 50s` 防止長時間卡住，輸出僅寫私人狀態目錄。

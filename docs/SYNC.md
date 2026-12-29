@@ -1,6 +1,6 @@
 # 富邦台股唯讀同步
 
-外部 SDK 是選裝項目，缺少時 init、record、report、backup 均可離線使用。使用者自行從官方來源安裝 `requirements-sdk.txt`；本專案不附 SDK。介面只允許 apikey_login、filled_history、inventories、logout。
+外部 SDK 是選裝項目，缺少時 init、record、report、backup 均可離線使用。使用者自行從官方來源安裝 `requirements-sdk.txt`；本專案不附 SDK。基本同步介面只允許 apikey_login、filled_history、inventories、logout。獨立持倉與行情查詢面板另使用未實現餘額和行情查詢，見 ANALYTICS.md。
 
 憑證以本機安全檔案提供，目錄 0700、檔案 0600、同一執行使用者持有：FB_ID、FB_KEY、FB_CERT（內含證書絕對路徑）、FB_PASS、FB_ACCOUNT、FB_BRANCH、IDENTITY_SALT，以及 QUERY_ONLY_CONFIRMED。最後一個必須為 `accounting-and-history-only`，只能在人工確認必要查詢權限能與交易權限隔離後填入。請參照 adapters/fubon.py 的明確格式；不要貼到 shell 命令列、Git 或日誌。
 

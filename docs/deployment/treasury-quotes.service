@@ -1,0 +1,19 @@
+[Unit]
+Description=Treasury read-only broker holdings and quote publisher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=%h/.local/opt/treasury/.venv/bin/python %h/.local/opt/treasury/scripts/query_portfolio.py --credentials-dir %h/.config/treasury/credentials --allow-live --watch
+Restart=on-failure
+RestartSec=60
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
