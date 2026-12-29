@@ -2,7 +2,7 @@ import json,os,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from treasury.paths import Paths
-from treasury.web import ReportViewer,bind_address
+from treasury.web import ReportViewer,bind_address,host_matches
 from treasury.sync_core import LedgerError
 
 class ViewerTests(unittest.TestCase):
@@ -24,10 +24,18 @@ class ViewerTests(unittest.TestCase):
         self.assertIn('尚無資料',body.decode());self.assertNotIn(' download',body.decode())
         self.assertFalse(self.paths.data.exists());self.assertFalse(self.paths.db.exists())
     def test_explicit_private_bind_and_scope(self):
-        for address in ('0.0.0.0','8.8.8.8','::','localhost'):
+        for address in ('8.8.8.8','::','localhost'):
             with self.assertRaises(LedgerError):bind_address(address)
-        for address in ('127.0.0.1','192.168.1.10','100.64.0.10'):self.assertEqual(bind_address(address),address)
+        for address in ('0.0.0.0','127.0.0.1','192.168.1.10','100.64.0.10'):self.assertEqual(bind_address(address),address)
         with self.assertRaises(LedgerError):ReportViewer(self.paths)
+    def test_wildcard_host_tracks_destination_interface(self):
+        for addr in ('192.168.1.10','100.64.0.10','127.0.0.1'):
+            self.assertTrue(host_matches(addr+':50003','0.0.0.0:50003',addr))
+        self.assertTrue(host_matches('localhost:50003','0.0.0.0:50003','127.0.0.1'))
+        for host in ('example.invalid:50003','192.168.1.10:50004','192.168.1.11:50003',None):
+            self.assertFalse(host_matches(host,'0.0.0.0:50003','192.168.1.10'))
+        self.assertFalse(host_matches('192.168.1.10:50003','127.0.0.1:50003','127.0.0.1'))
+
     def test_file_allowlist_and_no_directory_listing(self):
         self.publish()
         for path in ('/ledger.sqlite3','/../ledger.sqlite3','/%2e%2e/ledger.sqlite3','/current/','/.git/config','/documents/x','/assets.csv/../report.json'):

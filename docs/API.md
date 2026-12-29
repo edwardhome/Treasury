@@ -22,3 +22,7 @@ v0.4 新增：
 `/v1/broker` 仍為富邦核對快照；`/v1/live`、`/v1/stream`、`/v1/intraday?date=YYYY-MM-DD`、`/v1/performance/monthly` 保留。不新增瀏覽器直接連 Gmail 或券商的路徑。HTTP 服務不開啟 SQLite、不處理憑證、不觸發同步。財務寫入只經本機 CLI。
 
 來源核實與詳細欄位說明見 [v0.4](V04.md)。郵件 Message ID、原始 MIME 與 OAuth 狀態只留在本機，不出現在以上 API。
+
+## 多介面監聽
+
+`treasury serve --bind 0.0.0.0 --port 50003 --scope all` 可同時從主機的區網、私有 VPN 與 loopback 位址連入。0.0.0.0 是監聽設定，瀏覽器使用主機實際 IP。Host 必須符合該連線的本機目的位址與端口；拒絕任意網域與錯誤端口。預設仍為 127.0.0.1，程式不修改路由、防火牆或 VPN。

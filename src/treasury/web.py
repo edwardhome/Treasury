@@ -15,6 +15,7 @@ FILES={'index.html':'text/html; charset=utf-8','report.json':'application/json; 
 def bind_address(value):
     try:address=ipaddress.IPv4Address(value)
     except ipaddress.AddressValueError:raise LedgerError('explicit_private_ipv4_required') from None
+    if address==ipaddress.IPv4Address('0.0.0.0'):return str(address)
     networks=('127.0.0.0/8','10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10')
     if not any(address in ipaddress.ip_network(n) for n in networks):raise LedgerError('private_bind_address_required')
     return str(address)
@@ -97,6 +98,13 @@ class ReportViewer:
         except (OSError,ValueError,KeyError,LedgerError):
             return 503,'text/plain; charset=utf-8','報表暫時無法讀取，請於本機檢查發布狀態。\n'.encode('utf-8')
 
+def host_matches(value,configured,destination):
+    # Wildcard listeners accept the actual local interface address, not arbitrary Host values.
+    if configured.startswith('0.0.0.0:'):
+        port=configured.rsplit(':',1)[1]
+        return value==destination+':'+port or (destination.startswith('127.') and value=='localhost:'+port)
+    return value==configured
+
 def handler_for(viewer,host):
     class Handler(BaseHTTPRequestHandler):
         server_version='Treasury'
@@ -118,9 +126,10 @@ def handler_for(viewer,host):
             except (OSError,ValueError):pass
             self.close_connection=True
         def handle_view(self):
-            if self.command=='GET' and self.path=='/v1/stream' and self.headers.get('Host')==host:
+            valid_host=len(self.headers.get_all('Host',[]))==1 and host_matches(self.headers.get('Host'),host,self.connection.getsockname()[0])
+            if self.command=='GET' and self.path=='/v1/stream' and valid_host:
                 self.stream();return
-            if self.headers.get('Host')!=host:
+            if not valid_host:
                 status,kind,body=400,'text/plain; charset=utf-8',b'Invalid host\n'
             else:status,kind,body=viewer.response(self.path,self.command)
             self.send_response(status)
