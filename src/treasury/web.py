@@ -36,9 +36,10 @@ class ReportViewer:
         return render(data).encode('utf-8')
     def read_model(self,target):
         parsed=urlsplit(target);query=parse_qs(parsed.query)
-        if parsed.path=='/v1/broker':
+        if parsed.path in ('/v1/broker','/v1/portfolio'):
             if self.scope_id!='all':return 404,'application/json',b'{"error":"not_available_for_scope"}'
-            name='broker.json';key='broker'
+            key='broker' if parsed.path=='/v1/broker' else 'portfolio'
+            name=key+'.json'
         elif parsed.path=='/v1/live':name='live.json';key='live'
         elif parsed.path=='/v1/performance/monthly':name='monthly.json';key='performance'
         elif parsed.path=='/v1/intraday':
@@ -57,7 +58,7 @@ class ReportViewer:
                 for p in (root,file):check_path(p)
                 data=json.loads(file.read_text())
             else:
-                if key=='broker':return 404,'application/json',b'{"error":"not_published"}'
+                if key in ('broker','portfolio'):return 404,'application/json',b'{"error":"not_published"}'
                 status,_,body=self.response('/report.json')
                 if status!=200:return status,'application/json',b'{"error":"not_published"}'
                 report=json.loads(body);analytics=report.get('analytics',{})

@@ -95,4 +95,8 @@ class BrokerEndpointTests(unittest.TestCase):
                 self.assertEqual(fixture.viewer.response('/v1/broker', 'POST')[0], 405)
                 other = ReportViewer(paths, owner='synthetic-owner')
                 self.assertEqual(other.response('/v1/broker')[0], 404)
+                atomic_json(paths, 'all', 'portfolio.json', {'scope':'all','report':{'scope_id':'all'}})
+                self.assertEqual(fixture.viewer.response('/v1/portfolio')[0], 200)
+                self.assertEqual(other.response('/v1/portfolio')[0], 404)
+                self.assertEqual(fixture.viewer.response('/v1/portfolio?scope=all')[0], 400)
         finally: fixture.tearDown()

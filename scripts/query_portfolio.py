@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish read-only broker holdings/prices. Never opens or writes the ledger."""
+"""Publish all-custodian portfolio quotes; ledger quantities remain authoritative."""
 import argparse
 import json
 import os
@@ -17,7 +17,55 @@ from adapters.fubon_quotes import FubonQuotes
 from datetime import datetime
 from treasury.paths import Paths, check_path
 from treasury.workflows import atomic_json, export_root
-from treasury.sync_core import FileLock
+from treasury.sync_core import FileLock, ensure_account, LedgerError
+from treasury.storage import connect
+from treasury.portfolio import build_report
+from treasury.unified import market_symbols, build_unified
+from treasury.receiver import ingest_fill, reconcile_current
+from datetime import date, timedelta
+
+
+def update_trades(paths, account, broker, data, on):
+    if not account:
+        return {'status': 'account_mapping_required'}
+    with FileLock(paths.lock):
+        db = connect(paths.db)
+        try:
+            config = db.execute('SELECT * FROM account_policies WHERE account_id=?', (account,)).fetchone()
+            if not config or not config['baseline_confirmed']:
+                raise LedgerError('confirmed_opening_required')
+            ensure_account(db, account, 'fubon', '富邦證券', broker.identity_hash)
+            start = max(date.fromisoformat(config['start_day']), date.fromisoformat(on)-timedelta(days=6))
+            booked, pending, queried = 0, 0, 0
+            # Verify query permission even before cutover; ingest_fill excludes
+            # those opening-day executions, already represented by the baseline.
+            for row in broker.history(min(start, date.fromisoformat(on)), date.fromisoformat(on)):
+                queried += 1
+                try:
+                    result = ingest_fill(db, account, row, 'polling')
+                    booked += int(result.get('booked', False))
+                except LedgerError as exc:
+                    if exc.category not in ('sale_lot_mapping_required', 'sale_quantity_exceeds_confirmed_lots', 'ambiguous_instrument_requires_mapping'):
+                        raise
+                    pending += 1
+            # Retain the existing reconciliation machinery without flooding identical reviews.
+            rows = data['holdings']
+            if all(r['quantity_verified'] for r in rows):
+                current = {r['symbol']:int(r['quantity']) for r in rows}
+                from treasury.model import positions, get
+                expected = {}
+                for (aid, lot), p in positions(db, on).items():
+                    if aid == account:
+                        instrument = get(db, 'instruments', 'instrument_id', get(db, 'lots', 'lot_id', lot)['instrument_id'])
+                        expected[instrument['symbol']] = expected.get(instrument['symbol'], 0) + int(p['quantity'])
+                differences = {s:expected.get(s,0)-current.get(s,0) for s in expected.keys()|current.keys() if expected.get(s,0)!=current.get(s,0)}
+                previous = {r['symbol']:r['difference'] for r in db.execute("SELECT symbol,difference FROM reconciliation WHERE account_id=? AND basis='event_ledger_cutover' AND status='pending'", (account,))}
+                if differences != previous:
+                    with db: db.execute("UPDATE reconciliation SET status='resolved' WHERE account_id=? AND basis='event_ledger_cutover' AND status='pending'", (account,))
+                    reconcile_current(db, account, [{'symbol':s,'shares':q} for s,q in current.items()], on)
+            return {'status':'active', 'cutover':config['start_day'], 'queried':queried, 'booked':booked, 'pending':pending}
+        finally:
+            db.close()
 
 
 def interval(now):
@@ -32,12 +80,20 @@ def publish_failure(paths, category):
         data = json.loads(p.read_text())
     data.update(status='error', error=category, checked_at=datetime.now(TW).isoformat())
     atomic_json(paths, 'all', 'broker.json', data)
+    p = export_root(paths, 'all') / 'portfolio.json'
+    if p.exists():
+        check_path(p, False)
+        portfolio = json.loads(p.read_text())
+        portfolio.update(status='error', error=category)
+        portfolio['report']['analytics']['unified']['status'] = 'error'
+        atomic_json(paths, 'all', 'portfolio.json', portfolio)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--credentials-dir', type=Path, required=True)
     parser.add_argument('--data-dir')
+    parser.add_argument('--account', help='Confirmed Fubon ledger account; enables deduplicated fill updates')
     parser.add_argument('--allow-live', action='store_true', required=True)
     parser.add_argument('--watch', action='store_true')
     parser.add_argument('--scheduled', action='store_true', help='Skip a recent successful snapshot')
@@ -66,8 +122,26 @@ def main():
                 with FubonQuotes(args.credentials_dir, allow_live=args.allow_live) as broker:
                     broker.start_quotes()
                     while True:
-                        data = broker.snapshot(pause=lambda: time.sleep(.25))
+                        on = datetime.now(TW).date().isoformat()
+                        db = connect(paths.db, readonly=True)
+                        try:
+                            book = build_report(db, on, scope='all')
+                            symbols = market_symbols(book)
+                        finally:
+                            db.close()
+                        data = broker.snapshot(pause=lambda: time.sleep(.25), symbols=symbols)
                         data['next_check_seconds'] = interval(datetime.now(TW))
+                        try:
+                            data['trade_sync'] = update_trades(paths, args.account, broker, data, on)
+                        except (BrokerError, LedgerError) as exc:
+                            data['trade_sync'] = {'status':'error', 'reason':exc.category}
+                        db = connect(paths.db, readonly=True)
+                        try:
+                            db.execute('BEGIN')
+                            portfolio = build_unified(db, data, on)
+                        finally:
+                            db.close()
+                        atomic_json(paths, 'all', 'portfolio.json', portfolio)
                         atomic_json(paths, 'all', 'broker.json', data)
                         if not args.watch:
                             print(json.dumps({'status': 'ok', 'holdings': len(data['holdings']),

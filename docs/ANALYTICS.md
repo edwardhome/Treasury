@@ -67,23 +67,22 @@ python3 treasury analytics demo
 
 對接官方 [成交回報](https://www.fbs.com.tw/TradeAPI/docs/trading/guide/report_example/)、[行情訂閱](https://www.fbs.com.tw/TradeAPI/docs/market-data/websocket-api/getting-started/)、[trades 格式](https://www.fbs.com.tw/TradeAPI/docs/market-data/websocket-api/market-data-channels/trades/)、[日 K](https://www.fbs.com.tw/TradeAPI/docs/market-data/http-api/historical/candles/) 與 [金鑰權限](https://www.fbs.com.tw/TradeAPI/docs/trading/api-key-apply/)。離線 mock 不等於實帳成功。真實權限、憑證登入、手機／API 跨通路成交、限流、長時連線及券商費稅資料仍須獨立驗收。
 
-## 獨立持倉與行情查詢面板
+## 全部帳戶行情與成交更新
 
-`python3 scripts/query_portfolio.py --credentials-dir /absolute/private/credentials --allow-live`
-只登入並呼叫 inventories、unrealized_gains_and_loses、init_realtime、intraday.quote，最後登出；
-加上 `--watch` 可持續查詢。此流程不開啟 SQLite，不查成交、不記帳、不改手動參考價、不啟用原本的成交接收器。
+`python3 scripts/query_portfolio.py --credentials-dir /absolute/private/credentials --allow-live --watch`
 
-整股 today_qty 加零股 odd.today_qty，逐檔與未實現查詢的 today_qty 合計交叉核對；不同時保留原始數量欄位，但數量與市值列待核，不納入已計價小計。
-行情只採實際 lastTrade 或 closePrice/closeTime，不用包含試撮的 lastPrice。每筆保留成交時間，沒有價格不補零。
-查詢結果為指定登入帳戶的持倉，不能推論經濟歸屬；只發布在 all 範圍的 `/v1/broker`，其他歸屬範圍無法取得。
-不把券商快照與事件帳本相加，也不使用舊帳本成本計算不同持倉的損益。
+首頁與資產頁使用 `/v1/portfolio` 的同一份計算結果：股數、成本、帳戶來自事件帳本；富邦行情套用到所有帳戶的台股，包括富邦庫存沒有、由其他券商或手動登錄的股票。基金、未上市及其他資產保留原有估值方式。富邦庫存放在管理頁供核對，不另加進首頁總額。
 
-查詢服務在週一至週五 09:00–13:40 約每 1 分鐘更新，其他時段約每 15 分鐘更新；這是輪詢時段設定，不是交易日曆，假日無新成交時仍顯示實際最後成交時間。
-資料讀取與網路延遲會增加間隔，並非逐筆推送。失敗保留最後一次成功快照，標示中斷，不顯示為即時成功。
-網頁每 30 秒只讀本機快照，不會觸發券商請求；離線 HTML 不發請求。
+行情只採實際 lastTrade 或 closePrice/closeTime，不使用包含試撮的 lastPrice。所有金額以 Decimal 計算；API 行情不改寫原手動參考價，缺行情時保留原估值並標待補。每檔明細保留行情時間與估值來源。其他券商仍可經既有 CLI／CSV 登錄，下一輪即納入共同組合。
 
-部署範本：`docs/deployment/treasury-quotes.service`（user service，依實際程式位置調整）。
-先完成單次查詢，再啟用常駐服務。Web 服務與查詢服務分開；只有查詢服務讀取私人憑證，輸出不含姓名、完整帳號、身分證或金鑰。
-實機驗收仍需分別記錄盤中持續更新、斷線恢復、跨日與假日情況，盤後成功不代表這些項目已驗證。
+`--account ACCOUNT` 可在帳戶與期初已核定後啟用富邦成交更新，重用既有成交鍵與事件入帳模組，最近七日重查。只更新該富邦帳戶；其他帳戶股數不變。切換日前成交不再次入帳，避免重複計算期初。FIFO 必須以 account policy 明確設定；費稅、成本或批次不完整時保留待核。庫存差異不會自動偽造成買賣。行情更新與成交查詢狀態分開，成交查詢被拒絕時不宣稱同步成功。
 
-沒有系統管理員權限時，可由使用者 crontab 每分鐘執行同一命令並加 `--scheduled`，不加 `--watch`。程序鎖避免重疊；盤後 15 分鐘內的成功快照會跳過查詢。建議外層 `timeout -k 5s 50s` 防止長時間卡住，輸出僅寫私人狀態目錄。
+期初對應屬本機帳本作業，須先備份並在副本驗證；改分類保留沖銷與替代事件。券商均價乘股數只作參考成本，不推論原始取得日期、完整歷史費稅或經濟歸屬。跨券商合計持股須先確認是否已含券商庫存。
+
+當前缺可信前日快照、現金、費稅或交易覆蓋時，首頁顯示「當日持倉漲跌（估算）」：目前上市櫃股數乘當日價差。這不是完整投資損益，也不是已實現收益；完整資料具備後才顯示核算的當日投資損益。首頁總額與下方持股來自同一份資料，不將兩種數據另行相加。
+
+服務在週一至週五 09:00–13:40 約每分鐘查詢，其餘時段約每 15 分鐘查詢；這是輪詢時段設定，不是交易日曆，非交易日仍顯示實際最後成交時間。瀏覽器每 30 秒讀本機結果，不呼叫券商、不寫帳；file:// 不發請求。`/v1/portfolio` 與券商核對 `/v1/broker` 只供 all 範圍，其他歸屬範圍拒絕存取。帳本 CSV／JSON 匯出保留原登錄估值，與 HTTP 即時估值有明確標示。
+
+部署範本：`docs/deployment/treasury-quotes.service`，依實際位置與帳戶調整。啟用成交更新時，查詢程序需寫入私人資料目錄，但 Web 仍只讀發布檔、不接觸憑證或資料庫。只讀模式不傳入 `--account`。沒有管理員權限時可由使用者 crontab 每分鐘執行同一命令加 `--scheduled`（不加 `--watch`）；不要與常駐服務同時啟用。程序鎖防止重疊。
+
+需獨立實機驗證：成交查詢權限、跨通路成交、盤中持續更新、重連與跨日。不得為取得成交資料執行交易或資金操作。
