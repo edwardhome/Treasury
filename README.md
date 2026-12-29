@@ -36,7 +36,7 @@ python3 treasury report --owner alice --as-of 2025-12-31
 
 ## 行情、分鐘 K 與績效
 
-首頁持倉漲跌估算採持有標的行情中最近的交易日期，跨午夜仍保留；不同交易日期的報價不混算。頁面標示交易日，查詢時間以台北時間顯示至分鐘。
+首頁持倉漲跌估算採持有標的行情中最近的交易日期，跨午夜仍保留；不同交易日期的報價不混算。頁面標示交易日，查詢時間以台北時間顯示為 `MM/DD HH:mm:ss`。
 
 新增唯讀接收器、同源資料介面、每日快照、分鐘聚合、TWR 月績效與賣出後三方案比較。執行 `python3 treasury analytics demo` 在隔離臨時目錄預覽新版介面；實帳接入及資料口徑見 [行情與績效](docs/ANALYTICS.md)。schema 3 升級需先備份，再執行 `python3 treasury upgrade`，不刪除持倉或原有手動參考價。
 
@@ -63,3 +63,11 @@ python3 scripts/build_release.py /absolute/external/Treasury-release
 ```
 
 測試全部使用自行建立的合成資料，不從私人帳本抽樣。公開倉庫不包含私人交接工單、帳本、輸出、日誌、截圖、憑證或 SDK。非 FIFO 自動成本配對、複雜計息／攤還和遠端備份傳輸尚未實作；富邦真實查詢與串流能力需取得授權後驗證；不提供交易或投資建議。
+
+## v0.4 郵件與資產負債
+
+新增玉山郵件唯讀接入、雙層去重、可重解析的郵件證據、持股限制、質押借款、私人債權與定期定額分析。首頁保留原有行情與績效，新增資產負債及 DCA 入口；未確認資料顯示「待確認」，不當成零。
+
+既有 schema 4 執行 `python3 treasury finance upgrade --commit`，會先以 SQLite backup API 備份並在副本驗證。新裝使用 `treasury init` 建立 schema 5。v0.3 schema 3 先走 `treasury upgrade`。操作、欄位、排程與回滾見 [v0.4 使用說明](docs/V04.md)，HTTP 欄位見 [API](docs/API.md)。
+
+Gmail 是選用依賴，不影響無網路、無 SDK 的初始化、手動登錄與報表。郵件輪詢預設只建立待核證據；不會把歷史通知再加到期初持股，不會呼叫券商下單或 Gmail 修改介面。所有真實 `.eml`、OAuth JSON、合約與借款人資料留在私有目錄，禁止加入發行包。

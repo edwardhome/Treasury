@@ -4,7 +4,7 @@ import sqlite3
 from .paths import SOURCE_ROOT
 from .sync_core import LedgerError,SCHEMA,FileLock
 
-VERSION=4
+VERSION=5
 
 def connect(path,readonly=False):
     if not path.is_file():raise LedgerError('database_missing_run_init_or_restore')
@@ -30,6 +30,7 @@ def initialize(paths):
             db.executescript('BEGIN IMMEDIATE;\n'+SCHEMA+'\nCOMMIT;')
             apply_v3(db)
             apply_v4(db)
+            apply_v5(db)
             with db:db.execute("INSERT INTO sources VALUES('manual','manual','本機手動登錄')")
         except BaseException:
             db.close();paths.db.unlink();raise
@@ -43,5 +44,11 @@ def open_store(paths,readonly=False):
 
 def apply_v4(db):
     sql=(SOURCE_ROOT/"migrations/004_analytics.sql").read_text()
+    try:db.executescript("BEGIN IMMEDIATE;\n"+sql+"\nCOMMIT;")
+    except BaseException:db.rollback();raise
+
+
+def apply_v5(db):
+    sql=(SOURCE_ROOT/"migrations/005_email_finance.sql").read_text()
     try:db.executescript("BEGIN IMMEDIATE;\n"+sql+"\nCOMMIT;")
     except BaseException:db.rollback();raise

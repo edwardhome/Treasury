@@ -160,6 +160,10 @@ def source_revision(db,on):
     values=[]
     for table in ('asset_events','valuations','fx_rates','allocations'):
         values.append(tuple(db.execute('SELECT count(*),coalesce(max(rowid),0) FROM '+table+' WHERE effective_date<=?',(on,)).fetchone()))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='holding_states'").fetchone():
+        for table in ('holding_states','pledge_contracts','pledge_collateral','loan_interest_history','loan_payments','receivables','receivable_payments','finance_settings'):
+            count=tuple(db.execute('SELECT count(*),coalesce(max(rowid),0) FROM '+table+' WHERE effective_date<=?',(on,)).fetchone())
+            if count[0]:values.append((table,)+count)
     values.append(tuple(db.execute("SELECT count(*),coalesce(max(rowid),0) FROM analytical_inputs WHERE substr(effective_at,1,10)<=? AND kind IN ('calendar','coverage','cash','settlement','market_daily','corporate_action') AND coalesce(json_extract(payload,'$.portfolio_range'),'all')='all'",(on,)).fetchone()))
     return fingerprint(values)
 

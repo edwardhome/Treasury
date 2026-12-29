@@ -14,7 +14,9 @@ def number(value,optional=False,signed=False):
     if value in (None,'') and optional:return None
     try:d=Decimal(str(value))
     except (InvalidOperation,ValueError):raise LedgerError('decimal_required') from None
-    if not d.is_finite() or (not signed and d<0) or len(d.as_tuple().digits)>34 or abs(d.as_tuple().exponent)>20:raise LedgerError('invalid_decimal')
+    # Projections may contain repeating proportional costs at the working precision.
+    if d.is_finite() and not d:d=ZERO
+    if not d.is_finite() or (not signed and d<0) or len(d.as_tuple().digits)>50 or abs(d.as_tuple().exponent)>50:raise LedgerError('invalid_decimal')
     return d
 
 def text(value):return None if value is None else format(value,'f')

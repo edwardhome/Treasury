@@ -41,7 +41,10 @@ def build_unified(db, market, on):
                              converted_value=text(value), valuation_date=quote['price_day'],
                              valuation_method='富邦行情（跨券商共用）', price_at=quote['price_at'],
                              unrealized_change=text(value-number(asset['cost'])) if asset['cost'] is not None else None)
-                if old_price and asset['liquidatable_value'] is not None:
+                liquidatable = db.execute('SELECT liquidatable FROM instruments WHERE instrument_id=?', (asset['instrument_id'],)).fetchone()[0]
+                if liquidatable:
+                    asset['liquidatable_value'] = text(max(qty-number(asset['locked_quantity']), ZERO) * price)
+                elif old_price and asset['liquidatable_value'] is not None:
                     asset['liquidatable_value'] = text(number(asset['liquidatable_value']) * price / old_price)
                 asset['warnings'] = [w for w in asset['warnings'] if not w.startswith(('手動參考股價', '價格逾期', '缺估值'))]
                 asset['valuations'] = deepcopy(asset['valuations']) + [{
@@ -108,5 +111,7 @@ def build_unified(db, market, on):
         'quantity_source': 'event_ledger', 'price_source': 'Fubon market data across custodians',
         'trade_sync': market.get('trade_sync', {'status':'account_mapping_required'}),
     }
+    from .finance import summary
+    report['analytics']['finance'] = summary(db, report)
     return {'scope': 'all', 'revision': market['revision'], 'as_of': market['as_of'],
             'status': market['status'], 'report': report}

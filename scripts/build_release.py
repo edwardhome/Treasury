@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 DIRECTORIES={'src','adapters','migrations','tests','examples','docs','scripts'}
 FILES={'treasury','README.md','LICENSE','NOTICE','VERSION','requirements-offline.txt','requirements-sdk.txt','.gitignore'}
 SUFFIXES={'.py','.js','.css','.sql','.md','.json','.csv','.service','.timer','.txt'}
-DENIED={'.sqlite','.sqlite3','.db','.pfx','.p12','.key','.pem','.log','.zip','.png','.jpg','.pdf','.whl'}
+DENIED={'.sqlite','.sqlite3','.db','.pfx','.p12','.key','.pem','.eml','.mbox','.log','.zip','.png','.jpg','.pdf','.whl'}
 
 def allowed_files():
     result=[]

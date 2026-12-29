@@ -154,4 +154,7 @@ def build_report(db,as_of=None,base_currency='TWD',owner=None,scope=None):
         for review in rows(db,"SELECT category FROM reviews WHERE status='pending'"):
             warnings.append({'reason':review['category']})
         if stock_activity and db.execute("SELECT 1 FROM reviews WHERE status='pending' LIMIT 1").fetchone():cumulative=None
-    return {'version':'0.3','scope':label,'scope_id':owner or scope,'as_of':end,'base_currency':base_currency,'totals':{**{k:text(v) for k,v in totals.items()},'cumulative_pnl':text(cumulative),'excluded_asset_count':excluded,'excluded_income_count':income_excluded},'assets':items,'ledger':ledger,'cashflow':monthly_output,'warnings':warnings,'in_transit':in_transit,'management':management,'stock_activity':stock_activity,'stock_reconciliation':stock_reconciliation,'incomplete_history':any(not i['history_complete'] for i in items),'note':'未建立負債資料；本報表為總資產。缺成本、費稅或歷史覆蓋時，不宣稱完整累積獲利。'}
+    result = {'version':'0.3','scope':label,'scope_id':owner or scope,'as_of':end,'base_currency':base_currency,'totals':{**{k:text(v) for k,v in totals.items()},'cumulative_pnl':text(cumulative),'excluded_asset_count':excluded,'excluded_income_count':income_excluded},'assets':items,'ledger':ledger,'cashflow':monthly_output,'warnings':warnings,'in_transit':in_transit,'management':management,'stock_activity':stock_activity,'stock_reconciliation':stock_reconciliation,'incomplete_history':any(not i['history_complete'] for i in items),'note':'未建立負債資料；本報表為總資產。缺成本、費稅或歷史覆蓋時，不宣稱完整累積獲利。'}
+
+    from .finance import apply_holdings
+    return apply_holdings(db,result)

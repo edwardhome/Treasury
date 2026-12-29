@@ -9,8 +9,12 @@ from . import model
 def parser():
     p=argparse.ArgumentParser(description='Treasury v0.3 個人自架多資產帳本')
     sub=p.add_subparsers(dest='command',required=True)
-    for name in ('init','doctor','record','correct','report','sync','reconcile','link-fill','backup','restore','migrate','attach','demo','serve','upgrade','analytics'):
+    for name in ('init','doctor','record','correct','report','sync','reconcile','link-fill','backup','restore','migrate','attach','demo','serve','upgrade','analytics','email','finance'):
         c=sub.add_parser(name);c.add_argument('--data-dir')
+        if name in ('email','finance'):
+            c.add_argument('action', choices=('import','reparse','poll','book','status') if name=='email' else ('record','summary','upgrade','rollback'))
+            c.add_argument('--file',type=Path);c.add_argument('--config-dir',type=Path);c.add_argument('--account');c.add_argument('--cutover');c.add_argument('--transaction');c.add_argument('--destination',type=Path)
+            g=c.add_mutually_exclusive_group();g.add_argument('--dry-run',action='store_true');g.add_argument('--commit',action='store_true')
         if name=='analytics':
             c.add_argument('action',choices=('import','policy','snapshot','backfill','compare','performance','replay','receive','close','rebuild','demo'))
             c.add_argument('--file',type=Path);c.add_argument('--account');c.add_argument('--start');c.add_argument('--end');c.add_argument('--as-of');c.add_argument('--reason');c.add_argument('--estimated',action='store_true')
@@ -63,6 +67,9 @@ def main(argv=None):
             finally:db.close()
             emit({'synthetic_only':True,'temporary_root':str(root),'report':str(out)});return 0
         paths=Paths(args.data_dir)
+        if args.command in ('email','finance'):
+            from .v04_cli import dispatch
+            emit(dispatch(args,paths));return 0
         if args.command=='serve':
             from .web import serve
             serve(paths,args.bind,args.port,args.owner,args.scope);return 0

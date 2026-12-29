@@ -114,3 +114,9 @@ Treasury-v0.3.md
 *.swp
 *.swo
 *~
+
+# Private email messages, OAuth state and local financial inputs.
+*.eml
+*.mbox
+*token*.json
+email-settings.json

@@ -1,0 +1,16 @@
+CREATE TABLE email_messages(message_id TEXT PRIMARY KEY,sha256 TEXT NOT NULL,parser_version TEXT NOT NULL,status TEXT NOT NULL,payload TEXT NOT NULL,received_at TEXT NOT NULL);
+CREATE TABLE email_observations(message_id TEXT NOT NULL REFERENCES email_messages,observation_id TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(message_id,observation_id));
+CREATE TABLE email_transactions(transaction_id TEXT PRIMARY KEY,payload TEXT NOT NULL,status TEXT NOT NULL,event_id TEXT REFERENCES asset_events,event_fingerprint TEXT,updated_at TEXT NOT NULL);
+CREATE TABLE email_revisions(id INTEGER PRIMARY KEY,message_id TEXT NOT NULL,sha256 TEXT NOT NULL,parser_version TEXT NOT NULL,payload TEXT NOT NULL,recorded_at TEXT NOT NULL);
+CREATE TABLE holding_states(record_id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts,lot_id TEXT NOT NULL REFERENCES lots,effective_date TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE INDEX holding_states_date ON holding_states(account_id,lot_id,effective_date);
+CREATE TABLE pledge_contracts(record_id TEXT PRIMARY KEY,contract_id TEXT NOT NULL,effective_date TEXT NOT NULL,scope TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE pledge_collateral(record_id TEXT PRIMARY KEY,contract_id TEXT NOT NULL,effective_date TEXT NOT NULL,scope TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE loan_interest_history(record_id TEXT PRIMARY KEY,contract_id TEXT NOT NULL,effective_date TEXT NOT NULL,scope TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE loan_payments(record_id TEXT PRIMARY KEY,contract_id TEXT NOT NULL,effective_date TEXT NOT NULL,scope TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE receivables(record_id TEXT PRIMARY KEY,claim_id TEXT NOT NULL,effective_date TEXT NOT NULL,scope TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE receivable_payments(record_id TEXT PRIMARY KEY,claim_id TEXT NOT NULL,effective_date TEXT NOT NULL,scope TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE finance_settings(record_id TEXT PRIMARY KEY,effective_date TEXT NOT NULL,scope TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE source_health(source_id TEXT PRIMARY KEY,checked_at TEXT NOT NULL,status TEXT NOT NULL,payload TEXT NOT NULL);
+INSERT INTO schema_migrations VALUES(5,datetime('now'));
+PRAGMA user_version=5;

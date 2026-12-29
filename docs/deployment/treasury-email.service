@@ -1,0 +1,15 @@
+[Unit]
+Description=Treasury read-only Gmail evidence collection
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONWARNINGS=ignore
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=%h/.local/lib/treasury/gmail-venv/bin/python %h/.local/opt/treasury/scripts/email_poll.py
+TimeoutStartSec=240
+NoNewPrivileges=true
+LimitCORE=0

@@ -134,7 +134,8 @@ def main():
                         try:
                             data['trade_sync'] = update_trades(paths, args.account, broker, data, on)
                         except (BrokerError, LedgerError) as exc:
-                            data['trade_sync'] = {'status':'error', 'reason':exc.category}
+                            data['trade_sync'] = {'status':'deferred' if exc.category=='already_running' else 'error', 'reason':exc.category}
+                            if exc.category=='already_running':data['next_check_seconds']=60
                         db = connect(paths.db, readonly=True)
                         try:
                             db.execute('BEGIN')

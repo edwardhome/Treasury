@@ -105,9 +105,9 @@ class IntegrationTests(unittest.TestCase):
         from treasury.recovery import upgrade_v3
         from treasury.portfolio import build_report
         apply_batch(self.db,setup_records(),True);before=build_report(self.db,scope='all')
-        tables=re.findall(r'CREATE TABLE (\w+)',Path('migrations/004_analytics.sql').read_text())
+        tables=re.findall(r'CREATE TABLE (\w+)',Path('migrations/004_analytics.sql').read_text()+Path('migrations/005_email_finance.sql').read_text())
         for table in reversed(tables):self.db.execute('DROP TABLE '+table)
-        self.db.execute('DELETE FROM schema_migrations WHERE version=4');self.db.execute('PRAGMA user_version=3');self.db.commit();self.db.execute('PRAGMA journal_mode=WAL');self.db.close()
+        self.db.execute('DELETE FROM schema_migrations WHERE version>=4');self.db.execute('PRAGMA user_version=3');self.db.commit();self.db.execute('PRAGMA journal_mode=WAL');self.db.close()
         result=upgrade_v3(self.paths);self.db=open_store(self.paths)
         self.assertTrue(result['projection_identical']);self.assertEqual(before,build_report(self.db,scope='all'));self.assertTrue(Path(result['backup']).with_name('manifest.json').is_file())
         from treasury.recovery import restore

@@ -2,7 +2,7 @@
 import hashlib,json,os,shutil,sqlite3,tempfile,uuid
 from pathlib import Path
 from .paths import contains,check_path
-from .storage import connect,apply_v3,apply_v4,VERSION
+from .storage import connect,apply_v3,apply_v4,apply_v5,VERSION
 from .model import apply_batch,rows,number,text,today,register
 from .portfolio import build_report
 from .sync_core import LedgerError,backup_database,now
@@ -55,7 +55,7 @@ def restore(bundle,paths):
     bundle=Path(bundle).resolve()
     if paths.db.exists():raise LedgerError('restore_database_already_exists')
     paths.create();manifest=json.loads((bundle/'manifest.json').read_text())
-    if manifest.get('format')!=1 or manifest.get('schema') not in (3,VERSION):raise LedgerError('backup_format_invalid')
+    if manifest.get('format')!=1 or manifest.get('schema') not in (3,4,VERSION):raise LedgerError('backup_format_invalid')
     def read_backup(path):
         db=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True);db.row_factory=sqlite3.Row;db.execute('PRAGMA foreign_keys=ON')
         if db.execute('PRAGMA user_version').fetchone()[0]!=manifest['schema']:db.close();raise LedgerError('backup_schema_mismatch')
@@ -104,6 +104,7 @@ def migrate_v2(source,paths):
         try:
             apply_v3(candidate)
             apply_v4(candidate)
+            apply_v5(candidate)
             with candidate:
                 candidate.execute("INSERT INTO sources VALUES('manual','manual','本機手動登錄')")
                 candidate.execute("INSERT INTO sources VALUES('migration-v2','migration','舊版帳本待核期初')")
@@ -158,7 +159,7 @@ def upgrade_v3(paths):
         backup_database(old,stage/'ledger.sqlite3')
         candidate=sqlite3.connect(str(stage/'ledger.sqlite3'));candidate.row_factory=sqlite3.Row
         try:
-            candidate.execute('PRAGMA foreign_keys=ON');apply_v4(candidate);integrity(candidate)
+            candidate.execute('PRAGMA foreign_keys=ON');apply_v4(candidate);apply_v5(candidate);integrity(candidate)
             if any(counts(candidate)[k]!=v for k,v in original_counts.items() if k!='schema_migrations'):raise LedgerError('upgrade_row_count_changed')
             if build_report(candidate,previous['as_of'],scope='all')!=previous:raise LedgerError('upgrade_projection_changed')
         finally:candidate.close()
