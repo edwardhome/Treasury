@@ -35,3 +35,9 @@ SQLite schema 維持 6，沿用 analytical_inputs，不建第二本正式帳。�
 銀行帳戶、快照時點、同日先後、信用卡重疊及 PDF 密碼／欄位仍需實際佐證。報表維持範圍過濾與隱私遮罩；私人工單與驗收數據不納入發行包。
 
 另附 `docs/deployment/treasury-bank-preview.service` / `.timer`，每五分鐘只產生預覽；本次不自動啟用。先在私有 `bank-preview.env` 設 TREASURY_OWNER 與已核實的 TREASURY_BANK_FORWARDER，檔案 0600，再由本機管理服務。此範本不更改 Gmail 轉寄設定、券商服務或交易權限。
+
+### 首頁納入使用者確認的餘額快照
+
+使用者確認後，私有 balance-preview.json 可設 `include_in_overview: true`。首頁顯示銀行／郵局、電支與未計入的 LINE 候選，以及快照基準日；「總資產（含銀行快照）」以已計價持有資產＋待交割應收＋銀行與電支快照計算。點數、候選及交割後存款試算不重複加總。已有正式總額或已追蹤現金時不再疊加快照，避免重複計價。
+
+這是使用者選定的總覽呈現範圍，`display_total_assets` 與正式 `total_assets`、可用現金、損益完整性分開；不把快照改成銀行流水，不回寫績效曲線。資料有缺值、歸屬不符或日期晚於報表時，不產生這個加總。`/v1/portfolio` 與靜態報表共用同一個十進位計算方式。

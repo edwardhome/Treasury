@@ -87,6 +87,9 @@ class ReportViewer:
                 data=analytics.get(key,{})
                 if key=='intraday':data={'scope':self.scope_id,'as_of':on,'points':data.get(on,[]),'revision':0,'quality':'offline'}
             if data.get('scope')!=self.scope_id:raise LedgerError('read_model_scope')
+            if key=='portfolio':
+                from .balance_observations import apply_overview
+                apply_overview(self.paths,data['report'])
             return 200,'application/json; charset=utf-8',json.dumps(data,ensure_ascii=False).encode()
         except (OSError,ValueError,KeyError,LedgerError):return 503,'application/json',b'{"error":"read_model_unavailable"}'
     def history_model(self):

@@ -80,3 +80,30 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(cash_state(self.db,'self','2030-01-05')['receivable'],Decimal('995'))
     def test_scope_does_not_leak(self):
         self.start();self.cap();self.assertEqual(reconcile(self.db,'other','2030-01-05')[0],[])
+
+class OverviewBalanceTests(unittest.TestCase):
+    setUp=fixture.FINTests.setUp;tearDown=fixture.FINTests.tearDown
+    post=fixture.FINTests.post;r=fixture.FINTests.r
+    def setup_preview(self,missing=False):
+        import json
+        rows=[BalanceTests().observation('bank',None if missing else '100.25'),BalanceTests().observation('wallet','20.50',product='emoney'),BalanceTests().observation('candidate','80',product='candidate'),BalanceTests().observation('points','500',currency='POINTS',product='points',balance_kind='points')]
+        path=self.paths.imports/'balance-preview.json';path.write_text(json.dumps(dict(observations=rows,include_in_overview=True)));path.chmod(0o600)
+        return dict(scope_id='self',as_of='2030-01-10',assets=[],analytics=dict(finance=dict(total_assets=None,priced_assets='1000.50',net_assets=None),unified=dict(available_cash=None),settlements=dict(receivable='70.25')))
+    def test_confirmed_display_adds_snapshot_once_and_keeps_cash_unknown(self):
+        from treasury.balance_observations import apply_overview
+        r=self.setup_preview();before=self.db.total_changes
+        for _ in range(5):apply_overview(self.paths,r)
+        self.assertEqual(r['analytics']['finance']['display_total_assets'],'1191.50')
+        self.assertIsNone(r['analytics']['finance']['total_assets'])
+        self.assertIsNone(r['analytics']['unified']['available_cash'])
+        self.assertEqual(r['analytics']['bank_overview']['snapshot_dates'],['2030-01-10'])
+        self.assertEqual(self.db.total_changes,before)
+    def test_missing_scope_and_future_balances_are_not_zero(self):
+        from treasury.balance_observations import apply_overview
+        r=self.setup_preview(missing=True);apply_overview(self.paths,r);self.assertNotIn('display_total_assets',r['analytics']['finance'])
+        r=self.setup_preview();r['scope_id']='other';apply_overview(self.paths,r);self.assertEqual(r['analytics']['bank_overview']['rows'],[]);self.assertNotIn('display_total_assets',r['analytics']['finance'])
+        r=self.setup_preview();r['as_of']='2030-01-09';apply_overview(self.paths,r);self.assertNotIn('display_total_assets',r['analytics']['finance'])
+    def test_existing_total_or_cash_never_receives_duplicate_balance(self):
+        from treasury.balance_observations import apply_overview
+        r=self.setup_preview();r['analytics']['finance']['total_assets']='2000';apply_overview(self.paths,r);self.assertEqual(r['analytics']['finance']['total_assets'],'2000');self.assertNotIn('display_total_assets',r['analytics']['finance'])
+        r=self.setup_preview();r['analytics']['unified']['available_cash']='120.75';apply_overview(self.paths,r);self.assertNotIn('display_total_assets',r['analytics']['finance'])

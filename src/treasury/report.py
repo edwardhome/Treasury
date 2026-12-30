@@ -88,6 +88,8 @@ def publish(db,paths,as_of=None,base_currency='TWD',owner=None,scope=None):
     from .bank import coverage
     from .bank_cli import previews
     data.setdefault('analytics',{})['bank_coverage']=coverage(db,data['scope_id'],data['as_of'],previews(paths))
+    from .balance_observations import apply_overview
+    apply_overview(paths,data)
     report_root=paths.output(paths.reports/('scope-'+hashlib.sha256(data['scope_id'].encode()).hexdigest()[:16]))
     report_root.mkdir(mode=0o700,parents=True,exist_ok=True)
     version=report_root/('v-'+uuid.uuid4().hex);version.mkdir(mode=0o700)

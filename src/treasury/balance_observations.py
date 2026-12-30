@@ -31,17 +31,18 @@ def summarize(records):
     rows=[normalize(r) for r in records]
     ids={}
     for r in rows:
-        key=(r['scope_key'],r['currency'],r['source'])
+        key=(r['owner_id'],r['scope_key'],r['currency'],r['source'])
         old=ids.get(key)
         if old and old['revision']==r['revision'] and old!=r:raise LedgerError('balance_revision_conflict')
         if not old or r['revision']>old['revision']:ids[key]=r
-    active=list(ids.values());scopes={r['scope_key'] for r in active}
-    included=[r for r in active if not any(p in scopes for p in r.get('aggregate_parents',[]))]
+    active=list(ids.values());scopes={(r['owner_id'],r['scope_key']) for r in active}
+    included=[r for r in active if not any((r['owner_id'],p) in scopes for p in r.get('aggregate_parents',[]))]
     def total(products):
         selected=[r for r in included if r['product'] in products and r['currency']=='TWD']
+        if len({(r['owner_id'],r['scope_key'],r['currency']) for r in selected})!=len(selected):return None
         return text(sum((money(r['amount']) for r in selected),ZERO)) if selected and all(r['amount'] is not None for r in selected) else None
     return dict(rows=active,scenarios=dict(bank_only=total(('bank',)),bank_emoney=total(('bank','emoney')),bank_candidate=total(('bank','candidate')),all_candidates=total(('bank','emoney','candidate'))),
-                pending=sum(not r['verified'] for r in active),posted=False,
+                pending=sum(not r['verified'] for r in active),posted=False,emoney=total(('emoney',)),candidate=total(('candidate',)),
                 note='截圖範圍試算，混合帳面與可用餘額；不是總現金。缺少的帳戶不補零，同日流水順序未知時待核。')
 
 
@@ -75,6 +76,8 @@ def load_preview(paths,scope):
     records=[r for r in data['observations'] if scope=='all' or r['owner_id']==scope]
     result=summarize(records)
     result['card_observations']=[r for r in data.get('card_observations',[]) if scope=='all' or r['owner_id']==scope]
+    result['include_in_overview']=data.get('include_in_overview') is True
+    result['snapshot_dates']=sorted({r['date'] for r in records if r['product'] in ('bank','emoney')})
     result['scenario_requests']=[r for r in data.get('scenario_requests',[]) if scope=='all' or r['owner_id']==scope]
     result['missing']=data.get('missing',[]) if scope=='all' else []
     return result
@@ -93,3 +96,32 @@ def settlement_scenarios(preview,settlements):
         values.append(dict(label=s['label'],amount=text(money(base)+net) if base is not None and groups else None,
                            note='假設沒有其他異動；僅情境試算，未確認交割銀行，不寫入快照。'))
     preview['settlement_scenarios']=values
+
+
+def apply_overview(paths, report):
+    """User-selected snapshot presentation; never changes cash or performance history."""
+    preview=load_preview(paths,report['scope_id'])
+    if not preview:return report
+    analytics=report.setdefault('analytics',{})
+    analytics['bank_overview']=preview
+    finance=analytics.get('finance')
+    if not finance or not preview.get('include_in_overview'):return report
+    # Filter by report date before summing; never import future balances into history.
+    eligible=[r for r in preview['rows'] if r['date']<=report['as_of']]
+    current=summarize(eligible)
+    balance=current['scenarios']['bank_emoney']
+    dates=sorted({r['date'] for r in eligible if r['product'] in ('bank','emoney')})
+    preview.update(current)
+    preview['snapshot_dates']=dates
+    # A complete total or already tracked cash must not receive a second cash layer.
+    if finance.get('total_assets') is not None:return report
+    if analytics.get('unified',{}).get('available_cash') is not None or any(r.get('asset_class')=='cash' for r in report.get('assets',[])):
+        preview['total_reason']='現金已由其他來源追蹤，餘額快照重疊待核'
+        return report
+    receivable=analytics.get('settlements',{}).get('receivable')
+    if balance is None or finance.get('priced_assets') is None or receivable is None:return report
+    finance['display_total_assets']=text(money(finance['priced_assets'])+money(receivable)+money(balance))
+    finance['display_total_basis']='bank_snapshot'
+    finance['display_total_note']='銀行與電支依 '+ '、'.join(dates)+' 快照；含待交割應收，排除 LINE 候選與點數。'
+    finance['display_total_components']=dict(priced_assets=finance['priced_assets'],settlement_receivable=receivable,bank_and_emoney=balance)
+    return report
