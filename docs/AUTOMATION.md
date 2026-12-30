@@ -15,7 +15,7 @@
 
 `docs/deployment` 提供 user systemd 範本，程式預設 `%h/.local/opt/treasury`。安裝到 user unit 目錄後執行 `systemctl --user daemon-reload`，再 `enable --now treasury-backup.timer treasury-close.timer treasury-card-email.timer`。系統級服務須在私人部署副本指定 User、家目錄及程式路徑，不能原樣以 root 執行。Gmail 環境放 `%h/.local/lib/treasury/gmail-venv`，不放帳本目錄。
 
-重用原有券商登入，**不要同時啟用舊 `treasury-receiver`**。共用短時間資料庫寫入鎖，備份上傳不持鎖。分鐘接收不處理成交入帳，既有成交去重及期初切換規則維持。
+重用原有券商登入，**不要同時啟用舊 `treasury-receiver`**。共用短時間資料庫寫入鎖，備份上傳不持鎖。排程遇到暫時失敗每分鐘重試，十五分鐘最多啟動三次，避免重試風暴；仍失敗會在管理頁顯示。分鐘接收不處理成交入帳，既有成交去重及期初切換規則維持。
 
 ## NAS Git 與還原
 

@@ -7,7 +7,7 @@ python3 treasury backup --name before-update
 python3 treasury restore --bundle /private/data/backups/before-update --data-dir /absolute/new-restored-data
 ```
 
-還原拒絕已有資料庫的目錄。先在隔離候選檔驗證 integrity_check、外鍵、各表筆數、附件與報表數字，再切換成 ledger.sqlite3。路徑逸出、摘要錯誤或投影不一致都停止。保留至少一份獨立可恢復副本；遠端只可接收本機加密後的副本，傳輸與加密部署不屬本版。
+還原拒絕已有資料庫的目錄。先在隔離候選檔驗證 integrity_check、外鍵、各表筆數、附件與報表數字，再切換成 ledger.sqlite3。路徑逸出、摘要錯誤或投影不一致都停止。保留至少一份獨立可恢復副本；遠端只可接收本機加密後的副本，自動加密傳輸與 NAS Git 復原演練見 [自動化維護](AUTOMATION.md)。
 
 v0.2 遷移：
 

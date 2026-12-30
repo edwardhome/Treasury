@@ -1,8 +1,12 @@
 [Unit]
+StartLimitIntervalSec=900
+StartLimitBurst=3
 Description=Treasury read-only card email reconciliation
 After=network-online.target
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=60
 UMask=0077
 Environment=PYTHONWARNINGS=ignore
 WorkingDirectory=%h/.local/opt/treasury

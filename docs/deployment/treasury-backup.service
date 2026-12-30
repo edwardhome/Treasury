@@ -1,8 +1,12 @@
 [Unit]
+StartLimitIntervalSec=900
+StartLimitBurst=3
 Description=Treasury encrypted NAS Git backup and isolated restore verification
 After=network-online.target
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=60
 UMask=0077
 WorkingDirectory=%h/.local/opt/treasury
 ExecStart=%h/.local/opt/treasury/.venv/bin/python %h/.local/opt/treasury/scripts/backup_treasury.py
