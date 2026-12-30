@@ -52,8 +52,9 @@ def report(db,owner,on,scenario=None):
             matched=sum((money(p['amount']) for p in fs if p['kind']=='salary_match' and p['payroll_id']==r['payroll_id']),ZERO)
             payroll.append(dict(period=r['period'],pay_date=r['bank_date'],gross=r['gross'],net=r['net'],self_contribution=r.get('self_contribution','0'),deductions=r.get('deductions',[]),received=text(matched),unmatched=text(money(r['net'])-matched),status='已核對' if matched==money(r['net']) else '待薪轉配對',currency=r['currency']))
         elif r['kind'] in ('salary_receipt','bank_in'):
+            if any(r['event_id'] in p.get('bank_flow_ids',[]) or p.get('bank_flow_id')==r['event_id'] for p in fs):continue
             matched=sum((money(p['amount']) for p in fs if p['kind']=='salary_match' and p['receipt_id']==r['event_id']),ZERO)
-            if money(r['amount'])>matched:payroll.append(dict(period=r['period'],pay_date=r['bank_date'],gross=None,net=text(money(r['amount'])-matched),received=text(money(r['amount'])-matched),self_contribution=None,deductions=[],unmatched=None,status='實領已知、應發待補' if r['kind']=='salary_receipt' else '入款待分類',currency=r['currency']))
+            if money(r['amount'])>matched:payroll.append(dict(period=r['period'],pay_date=r['bank_date'],gross=None,net=text(money(r['amount'])-matched),received=text(money(r['amount'])-matched),self_contribution=None,deductions=[],unmatched=None,status='已核淨薪、應發待補' if any(p['kind']=='net_salary_confirm' and p['receipt_id']==r['event_id'] for p in fs) else '實領已知、應發待補' if r['kind']=='salary_receipt' else '入款待分類',currency=r['currency']))
     contracts=[r for r in fs if r['kind']=='debt_contract'];schedules=[]
     for c in contracts:
         case=dict(scenario or {})
@@ -98,6 +99,9 @@ def report(db,owner,on,scenario=None):
                 else:
                     prior=money(old['monthly']);net=prior-money(new['regular_payment'])
                     old.update(monthly=text(net),this_year=text(money(old['this_year'])/prior*net) if prior else '0',next_12_months=text(money(old['next_12_months'])/prior*net) if prior else '0',status='轉貸後差額')
+    # Secured-loan renewal is not a recurring-payment release.
+    renewed={r['debt_id'] for r in fs if r['kind']=='refinance_intent'}
+    releases['releases']=[r for r in releases['releases'] if r['debt_id'] not in renewed]
     trusts=[]
     for r in fs:
         if r['kind']!='trust_buy':continue
@@ -111,7 +115,8 @@ def report(db,owner,on,scenario=None):
     for e in entries:balances[e['currency']+':'+e['category']]=balances.get(e['currency']+':'+e['category'],ZERO)+signed(e['amount'])
     from .ctbc_report import source_status
     ctbc=source_status(db,owner,on)
-    return dict(ctbc_trust=ctbc,owner_id=owner,owner_label=db.execute('SELECT name FROM parties WHERE party_id=?',(owner,)).fetchone()[0],as_of=on,deposits=deposits,deposit_totals=totals,payroll=payroll,debts=schedules,debt_totals=debt_totals,debt_timeline=releases,trust=trusts,journal_balances={k:text(v) for k,v in balances.items()},source_status=[dict(source='manual-v1',status='可離線匯入',last_import=db.execute('SELECT max(created_at) FROM fin_events WHERE owner_id=?',(owner,)).fetchone()[0]),dict(source='銀行通知／薪資及其他信託格式',status='待去識別樣本，尚未啟用')],note='新建信託批次已透過既有投資帳本計價；本頁信託成本僅供核對，不可再加一次。缺來源時不宣稱全資產完整。')
+    from .fin_refinance import relationships,claims
+    return dict(financing=relationships(fs,on),receivables=claims(fs),ctbc_trust=ctbc,owner_id=owner,owner_label=db.execute('SELECT name FROM parties WHERE party_id=?',(owner,)).fetchone()[0],as_of=on,deposits=deposits,deposit_totals=totals,payroll=payroll,debts=schedules,debt_totals=debt_totals,debt_timeline=releases,trust=trusts,journal_balances={k:text(v) for k,v in balances.items()},source_status=[dict(source='manual-v1',status='可離線匯入',last_import=db.execute('SELECT max(created_at) FROM fin_events WHERE owner_id=?',(owner,)).fetchone()[0]),dict(source='銀行通知／薪資及其他信託格式',status='待去識別樣本，尚未啟用')],note='新建信託批次已透過既有投資帳本計價；本頁信託成本僅供核對，不可再加一次。缺來源時不宣稱全資產完整。')
 
 def scoped(db,scope,on):
     if not exists(db):return None

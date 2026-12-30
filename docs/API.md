@@ -60,3 +60,15 @@ v0.4 新增：
 離線報表 `personal_finance.owners[].ctbc_trust[]` 提供來源別名、last_import、last_transaction、verified_through、status、covered、gaps、suggested、summary、timeline。`summary.balances` 的 cash_change/net_quantity_change 是期間變動，calculated_cash/calculated_quantity 可為 null，balance_verified 固定為 false，不能充當銀行核實餘額。時間軸區分 purchase/sale/transfer，保留交易區間與來源單價，轉出成本未知為 null。完整帳號和來源原文不輸出，其他 owner 資料仍由既有 scope 過濾。
 
 沒有新增 HTTP 寫入或下載端點。批次建立與雜湊核准使用 [本機 CLI](CTBC-TRUST.md)，沿用共用 FIN 寫入鎖與原子性。
+
+## FIN 修訂 1.2
+
+`personal_finance.owners[]` 增加 `financing[]` 與 `receivables[]`，仍由既有 owner/scope 過濾，不新增 HTTP 寫入端點。
+
+- financing：relationship_id、label、currency、verified_principal、verified_as_of、estimated_principal（替代情境，禁止相加）、unknown_loans、observed_ratio/observed_at、computed_ratio/price_at/quantity/price/principal_basis/basis_status、threshold、timeline、scenarios。
+- timeline：date、kind、debt_id、new_debt_id。核准、合約到期、用途確認、實際換約及結清分開，不含銀行原始識別與憑證。
+- receivables：匿名 alias、candidate_amount、advanced、principal、interest_received、fees、conservative_value、funding_relationship、maturity、status。未證實數值為 null；用途不抵銷借款。
+- payroll.status 可為「已核淨薪、應發待補」，gross/self_contribution 保留 null；已配對的換約及私人還款不顯示為薪資。
+- debt_timeline.releases 排除借新還舊的舊貸；未知新到期使整體清償日維持未定。
+
+事件與精確欄位契約見 [換約與應收款](FIN-REFINANCE.md)。

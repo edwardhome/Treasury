@@ -16,21 +16,30 @@ def payment_date(rows,p):
 
 def current_principal(rows,did,on):
     snapshots=[r for r in rows if r['kind']=='debt_balance' and r['debt_id']==did and r['date']<=on and r.get('verified')]
-    if not snapshots:return None
-    anchor=max(snapshots,key=lambda r:r['date']);p=money(anchor['principal'])
+    intents={r['event_id']:r for r in rows if r['kind']=='refinance_intent'}
+    settlements=[r for r in rows if r['kind']=='refinance_settlement' and r['bank_date']<=on]
+    draws=[r for r in settlements if intents[r['intent_id']]['new_debt_id']==did]
+    if not snapshots and not draws:return None
+    anchor=max(snapshots,key=lambda r:r['date']) if snapshots else None
+    p=money(anchor['principal']) if anchor else ZERO
+    start=anchor['date'] if anchor else '0001-01-01'
     for r in rows:
+        if r['kind']=='refinance_settlement' and start<r['bank_date']<=on:
+            link=intents[r['intent_id']]
+            if link['debt_id']==did:p-=money(r['old_principal_paid'])
+            if link['new_debt_id']==did:p+=money(r['new_principal'])
         if r.get('debt_id')!=did:continue
-        if r['kind'] in ('debt_payment','debt_allocate') and anchor['date']<payment_date(rows,r)<=on:
+        if r['kind'] in ('debt_payment','debt_allocate') and start<payment_date(rows,r)<=on:
             p-=sum((money(a['principal']) for a in r['allocations']),ZERO)
-        elif r['kind'] in ('debt_draw','borrow') and anchor['date']<r['bank_date']<=on:p+=money(r['amount'])
+        elif r['kind'] in ('debt_draw','borrow') and start<r['bank_date']<=on:p+=money(r['amount'])
     if p<0:raise LedgerError('fin_negative_principal')
     return p
 
 def due_remaining(rows,due,on):
     used={k:ZERO for k in ('principal','interest','fees')}
     for p in rows:
-        if p['kind'] not in ('debt_payment','debt_allocate') or payment_date(rows,p)>on:continue
-        for a in p['allocations']:
+        if p['kind'] not in ('debt_payment','debt_allocate','refinance_settlement') or payment_date(rows,p)>on:continue
+        for a in p.get('allocations',[]):
             if a['due_id']==due['due_id']:
                 for k in used:used[k]+=money(a[k])
     return {k:money(due[k])-v for k,v in used.items()}
@@ -66,7 +75,7 @@ def schedule(rows,did,on,scenario=None):
     for d in sorted((r for r in due if r['due_date']<=on),key=lambda r:r['due_date']):
         rem=due_remaining(rows,d,on);total=sum(rem.values(),ZERO)
         paid={k:money(d[k])-rem[k] for k in rem}
-        payment_rows=[dict(date=payment_date(rows,p),**a) for p in rows if p['kind'] in ('debt_payment','debt_allocate') and payment_date(rows,p)<=on for a in p['allocations'] if a['due_id']==d['due_id']]
+        payment_rows=[dict(date=payment_date(rows,p),**a) for p in rows if p['kind'] in ('debt_payment','debt_allocate','refinance_settlement') and payment_date(rows,p)<=on for a in p.get('allocations',[]) if a['due_id']==d['due_id']]
         paid_day=max((x['date'] for x in payment_rows),default=None)
         closing=current_principal(rows,did,paid_day) if paid_day else None
         opening=closing+paid['principal'] if closing is not None else None
@@ -84,7 +93,7 @@ def schedule(rows,did,on,scenario=None):
     first=date.fromisoformat(c['next_due']) if c.get('next_due') else None
     basis=c.get('basis');method=c['method'];terms=c.get('terms');start_n=int(c.get('next_installment',1))
     balances=[r for r in rows if r['kind']=='debt_balance' and r['debt_id']==did and r['date']<=on and r.get('verified')]
-    anchor=max(balances,key=lambda r:r['date'])
+    anchor=max(balances,key=lambda r:r['date']) if balances else {}
     snapshot_installment=int(anchor.get('next_installment',start_n))
     if not first or not terms or basis is None or method=='unknown':
         for d in due:

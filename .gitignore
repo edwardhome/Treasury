@@ -126,3 +126,5 @@ Treasury-FIN*.md
 Treasury-CARD*.md
 !/examples/finance.csv
 !/examples/ctbc-trust.csv
+
+!/examples/refinance.csv

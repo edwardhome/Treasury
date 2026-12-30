@@ -38,7 +38,8 @@ def semantic(r):
     return {k:v for k,v in r.items() if k not in ('event_id','evidence','duplicate_of','distinct_confirmed','replaces')}
 def normalized(r):
     r=dict(r);r['event_id']=ident(r['event_id']);r['owner_id']=ident(r['owner_id'])
-    if r['kind'] not in KINDS:raise LedgerError('fin_kind_invalid')
+    from .fin_refinance import KINDS as REFINANCE_KINDS
+    if r['kind'] not in KINDS | REFINANCE_KINDS:raise LedgerError('fin_kind_invalid')
     r['date']=day(r['date']);r['bank_date']=day(r.get('bank_date',r['date']));r['period']=r.get('period',r['date'][:7]);day(r['period']+'-01')
     r['currency']=r.get('currency','TWD')
     if len(r['currency'])!=3 or not r['currency'].isalpha() or not r['currency'].isupper():raise LedgerError('fin_currency_invalid')
@@ -56,6 +57,9 @@ def compile_event(db,r):
     def cash(value,bank=aid):
         account(db,bank,owner,currency);line('deposit',value,bank)
     def amt(key='amount'):return money(r[key])
+    from .fin_refinance import KINDS as REFINANCE_KINDS, compile_record
+    if kind in REFINANCE_KINDS:
+        return compile_record(db,r)
     if kind.startswith('ctbc_'):
         from .ctbc_import import validate_record
         return validate_record(db,r)
@@ -121,15 +125,20 @@ def compile_event(db,r):
         if not payroll or not receipt or payroll.get('account_id')!=receipt.get('account_id') or payroll['currency']!=currency or receipt['currency']!=currency:raise LedgerError('fin_salary_pair_required')
         if payroll['employer']!=r['employer']:raise LedgerError('fin_salary_employer_mismatch')
         if abs((__import__('datetime').date.fromisoformat(payroll['bank_date'])-__import__('datetime').date.fromisoformat(receipt['bank_date'])).days)>int(r.get('date_window',45)):raise LedgerError('fin_salary_date_window')
+        if any(r['receipt_id'] in p.get('bank_flow_ids',[]) or p.get('bank_flow_id')==r['receipt_id'] for p in facts(db,owner)):raise LedgerError('fin_bank_flow_already_allocated')
         matches=[p for p in facts(db,owner) if p['kind']=='salary_match']
         used=sum((money(p['amount']) for p in matches if p['payroll_id']==r['payroll_id']),ZERO)
         received=sum((money(p['amount']) for p in matches if p['receipt_id']==r['receipt_id']),ZERO)
         if used+amt()>money(payroll['net']) or received+amt()>money(receipt['amount']):raise LedgerError('fin_salary_overmatched')
-        line('unidentified_inflow',amt());line('salary_receivable:'+r['payroll_id'],-amt())
+        confirmed=lookup(db,owner,'net_salary_confirm','receipt_id',r['receipt_id'])
+        line('salary_income' if confirmed else 'unidentified_inflow',amt());line('salary_receivable:'+r['payroll_id'],-amt())
     elif kind.startswith('debt_') or kind=='refinance':
         did=ident(r['debt_id']);contract=lookup(db,owner,'debt_contract','debt_id',did)
         if kind=='debt_contract':
             if contract:raise LedgerError('fin_debt_exists')
+            if r.get('relationship_id'):
+                group=lookup(db,owner,'financing_group','relationship_id',r['relationship_id'],on)
+                if not group or group['currency']!=currency:raise LedgerError('fin_financing_relationship_required')
             if r.get('method') not in ('annuity','equal_principal','interest_only','custom','unknown'):raise LedgerError('fin_repayment_method')
             for k in ('start','maturity','next_due'):
                 if r.get(k):day(r[k])
@@ -154,7 +163,7 @@ def compile_event(db,r):
                 for allocation in r['allocations']:
                     due=lookup(db,owner,'debt_due','due_id',allocation['due_id'])
                     if not due or due['debt_id']!=did:raise LedgerError('fin_due_required')
-                    prior=[a for p in facts(db,owner) if p['kind'] in ('debt_payment','debt_allocate') for a in p['allocations'] if a['due_id']==allocation['due_id']]
+                    prior=[a for p in facts(db,owner) if p['kind'] in ('debt_payment','debt_allocate','refinance_settlement') for a in p.get('allocations',[]) if a['due_id']==allocation['due_id']]
                     for key in ('principal','interest','fees'):
                         val=money(allocation[key]);pair=(allocation['due_id'],key);used=sum((money(a[key]) for a in prior),ZERO)+within.get(pair,ZERO);within[pair]=within.get(pair,ZERO)+val
                         if used+val>money(due[key]):raise LedgerError('fin_allocation_exceeds_due')
@@ -167,6 +176,7 @@ def compile_event(db,r):
                 if total!=amt():raise LedgerError('fin_payment_components')
                 if kind=='debt_payment':cash(-total)
                 else:
+                    if any(r['payment_id'] in p.get('bank_flow_ids',[]) or p.get('bank_flow_id')==r['payment_id'] for p in facts(db,owner)):raise LedgerError('fin_bank_flow_already_allocated')
                     payment=next((p for p in facts(db,owner) if p['event_id']==r['payment_id'] and p['kind']=='bank_out'),None)
                     used=sum((money(p['amount']) for p in facts(db,owner) if p['kind']=='debt_allocate' and p['payment_id']==r['payment_id']),ZERO)
                     if not payment or payment['currency']!=currency or used+total>money(payment['amount']):raise LedgerError('fin_payment_link')
@@ -287,10 +297,11 @@ def _apply(db,records,batch):
                 if old['kind'].startswith(('trust_','ctbc_')):raise LedgerError('fin_trust_correction_requires_linked_review')
                 if old['currency']!=r['currency']:raise LedgerError('fin_correction_currency')
                 old_payload=json.loads(old['payload'])
-                dependent_keys=['related_event_id','receipt_id','payment_id']
+                dependent_keys=['related_event_id','receipt_id','payment_id','intent_id','candidate_id','approval_event_id','bank_flow_id']
+                if any(r['replaces'] in p.get('bank_flow_ids',[]) + p.get('canonical_event_ids',[]) for p in facts(db,r['owner_id'])):raise LedgerError('fin_correction_has_dependents')
                 if any(p.get(k)==r['replaces'] for p in facts(db,r['owner_id']) for k in dependent_keys):raise LedgerError('fin_correction_has_dependents')
-                for key in ('payroll_id','lot_id','debt_id'):
-                    if old['kind'] in ('payroll','trust_buy','debt_contract') and old_payload.get(key) and any(p['event_id']!=old['event_id'] and p.get(key)==old_payload[key] for p in facts(db,r['owner_id'])):raise LedgerError('fin_correction_has_dependents')
+                for key in ('payroll_id','lot_id','debt_id','relationship_id'):
+                    if old['kind'] in ('payroll','trust_buy','debt_contract','financing_group') and old_payload.get(key) and any(p['event_id']!=old['event_id'] and p.get(key)==old_payload[key] for p in facts(db,r['owner_id'])):raise LedgerError('fin_correction_has_dependents')
                 rev=eid+'-reversal';payload=dict(r,kind='reversal')
                 db.execute('INSERT INTO fin_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(rev,'reversal',r['owner_id'],old['event_date'],old['bank_date'],old['period'],old['currency'],None,encode(payload),batch,r['replaces'],now()))
                 for line in db.execute('SELECT * FROM fin_entries WHERE event_id=?',(r['replaces'],)).fetchall():
@@ -314,6 +325,8 @@ def _apply(db,records,batch):
             db.execute('INSERT OR IGNORE INTO fin_evidence VALUES(?,?,?,?)',(evid,e['sha256'],e['source'],encode(e)))
             db.execute('INSERT OR IGNORE INTO fin_event_evidence VALUES(?,?)',(actual,evid))
         results.append(dict(event_id=actual,status=status,lines=lines))
+    from .fin_refinance import validate_state
+    validate_state(db)
     return results
 
 def prepare(db,records,clock=None):

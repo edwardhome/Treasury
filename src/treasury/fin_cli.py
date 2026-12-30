@@ -31,7 +31,7 @@ def dispatch(args,paths):
             if args.action=='history':
                 if not args.owner:raise LedgerError('fin_owner_required')
                 from .fin_core import facts
-                return [{k:r.get(k) for k in ('event_id','kind','date','bank_date','period','account_id','currency','amount','principal','payroll_id','debt_id','lot_id')} for r in facts(db,args.owner,args.as_of or today())]
+                return [{k:r.get(k) for k in ('event_id','kind','date','bank_date','period','account_id','currency','amount','principal','payroll_id','debt_id','lot_id','relationship_id','new_debt_id','approval_id','approved_principal','refinance_id','intent_id','settlement_id','old_principal_paid','new_principal','interest','fees','net_cash','verified','claim_id','candidate_id','receipt_id')} for r in facts(db,args.owner,args.as_of or today())]
             if args.action=='prepare':
                 from adapters.finance.manual import read
                 parsed=read(args.file)

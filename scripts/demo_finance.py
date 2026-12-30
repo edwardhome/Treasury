@@ -38,11 +38,11 @@ def records():
     add('debt_balance',debt_id='demo-open',principal='10000',verified=True)
     return out
 
-def main():
+def main(record_factory=None):
     os.umask(0o077);root=Path(tempfile.mkdtemp(prefix='treasury-fin-demo-'));paths=Paths(str(root/'data'),{'XDG_CONFIG_HOME':str(root/'config'),'XDG_STATE_HOME':str(root/'state')});initialize(paths);db=connect(paths.db)
     try:
         apply_batch(db,[dict(entity='party',party_id='demo-owner',name='示範使用者'),dict(entity='instrument',instrument_id='demo-instrument',name='示範員工持股',asset_class='listed_stock',currency='TWD',unit='股',symbol='DEMO',liquidatable=True),dict(entity='valuation',valuation_id='demo-quote',instrument_id='demo-instrument',effective_date='2030-01-15',price='21.5',currency='TWD',method='market',verification='verified',comparable=True,adopted=True)],True);migrate(db,paths.backups/'before-fin.sqlite3')
-        p=prepare(db,records());approve(db,p['batch_id'],p['content_hash'])
+        p=prepare(db,(record_factory or records)());approve(db,p['batch_id'],p['content_hash'])
         from treasury.ctbc_import import load,envelope,stage
         q=prepare(db,[dict(kind='account',event_id='demo-ctbc-account',owner_id='demo-owner',account_id='demo-ctbc',date='2029-01-01',currency='TWD',ownership='self',account_type='trust',alias='信託歷史核對')]);approve(db,q['batch_id'],q['content_hash'])
         q=stage(db,paths,load([envelope(ROOT/'examples/ctbc-trust.csv','synthetic-source')],'demo-ctbc'),'demo-owner','demo-ctbc')['approval'];approve(db,q['batch_id'],q['content_hash'])
@@ -51,7 +51,7 @@ def main():
         inp=paths.imports/'finance.csv'
         with inp.open('w',newline='') as file:
             w=csv.writer(file);w.writerow(['kind','event_id','payload'])
-            for row in records():w.writerow([row['kind'],row['event_id'],json.dumps({k:v for k,v in row.items() if k not in ('kind','event_id')},ensure_ascii=False)])
+            for row in (record_factory or records)():w.writerow([row['kind'],row['event_id'],json.dumps({k:v for k,v in row.items() if k not in ('kind','event_id')},ensure_ascii=False)])
         print(json.dumps(dict(synthetic=True,root=str(root),report=str(dest),csv=str(inp))))
     finally:db.close()
 if __name__=='__main__':main()

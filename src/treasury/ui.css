@@ -50,3 +50,5 @@
 @media(max-width:599px){.trust-market{padding:16px}.trust-market .metric-grid{gap:16px}.trust-market .metric:last-child{grid-column:1/-1}}
 
 .trust-market .trust-cost{border-top:1px solid var(--line);padding-top:16px;margin-top:12px}.trust-market .trust-cost .metric strong{font-size:24px}.trust-funding .metric-grid{margin:14px 0}.ctbc-source>summary{cursor:pointer;font-weight:650;min-height:44px;line-height:44px}.ctbc-source[open]>summary{margin-bottom:16px}
+
+.fin-table-scroll{max-width:100%;overflow-x:auto}.fin-renewal-scenario{min-height:44px;max-width:100%}.fin-renewal-scenario:focus-visible{outline:2px solid #93b9ff;outline-offset:3px}
