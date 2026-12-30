@@ -18,7 +18,7 @@ def archive_raw(paths,raw,suffix):
 
 def save(paths,p):
     root=paths.output(paths.imports/'bank-preview');root.mkdir(mode=0o700,parents=True,exist_ok=True)
-    file=root/('preview-'+digest([p['source']['owner_id'],p['source'].get('account_id'),p['source']['source_id']])+'.json')
+    file=root/('preview-'+digest([p['source']['owner_id'],p['source'].get('account_id'),p['source']['source_id'],p['source'].get('masked_scope')])+'.json')
     temp=file.with_suffix('.tmp');temp.write_text(encode(p));temp.chmod(0o600);os.replace(temp,file);return file
 
 def previews(paths):
@@ -30,6 +30,12 @@ def previews(paths):
         if file.is_symlink() or file.stat().st_size>8*1024*1024:raise LedgerError('bank_preview_invalid')
         out.append(json.loads(file.read_text()))
     return out
+
+def select_mask(source,mask):
+    if not mask:return source
+    selected=[r for r in source['rows'] if r.get('masked_account')==mask]
+    if not selected:raise LedgerError('bank_mask_not_in_source')
+    return dict(source,rows=selected,masked_scope=mask)
 
 def dispatch(args,paths):
     paths.check(True)
@@ -45,7 +51,7 @@ def dispatch(args,paths):
             if not db.execute('SELECT 1 FROM parties WHERE party_id=?',(args.owner,)).fetchone():raise LedgerError('fin_owner_required')
             if args.action=='stage':
                 if not args.reviewed:raise LedgerError('bank_manual_review_required')
-                source=json.loads(args.file.read_text())['source']
+                source=select_mask(json.loads(args.file.read_text())['source'],getattr(args,'masked_account',None))
                 if source['owner_id']!=args.owner:raise LedgerError('bank_owner_mismatch')
                 if args.account:source=normalize(source,args.owner,args.account)
                 resolutions=json.loads(args.resolutions.read_text()) if args.resolutions else {}
@@ -72,7 +78,7 @@ def dispatch(args,paths):
             from adapters.finance.bank import read
             source=read(args.file,dict(institution=args.institution,senders=args.sender or [],source_id=args.source_id))
             archive_raw(paths,args.file.read_bytes(),args.file.suffix.lower())
-            p=plan(db,normalize(source,args.owner,args.account));file=save(paths,p)
+            p=plan(db,normalize(select_mask(source,getattr(args,'masked_account',None)),args.owner,args.account));file=save(paths,p)
             return dict(preview=str(file),rows=len(source['rows']),pending=p['pending'],posted=False,warnings=source['warnings'])
         finally:db.close()
 
@@ -117,4 +123,10 @@ def mailbox_status(paths):
     if not p.exists():return None
     check_path(p,False)
     if p.is_symlink() or p.stat().st_size>8192:raise LedgerError('bank_status_invalid')
-    return json.loads(p.read_text())
+    value=json.loads(p.read_text())
+    primary=p.with_name('primary-status.json')
+    if primary.exists():
+        check_path(primary,False)
+        if primary.is_symlink() or primary.stat().st_size>8192:raise LedgerError('bank_status_invalid')
+        value['primary']=json.loads(primary.read_text())
+    return value

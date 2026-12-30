@@ -35,7 +35,7 @@ class BankTests(unittest.TestCase):
         f=facts(self.db,'self');self.assertEqual(sum(r['kind']=='bank_cash' for r in f),1);self.assertEqual(sum(r['kind']=='bank_observation' for r in f),4)
         self.assertEqual(self.view()['deposits'][0]['balance'],'25200');self.assertNotIn('TWD:salary_income',self.view()['journal_balances'])
     def test_B03_legitimate_same_amount_and_account_identity(self):
-        source=self.source();source['rows']*=2;source=normalize(source,'self','bank')
+        source=self.source();source['rows']=[source['rows'][0],dict(source['rows'][0],row_no=2)];source=normalize(source,'self','bank')
         p=plan(self.db,source,True);self.assertEqual(p['pending'],2)
         choices={r['row_key']:{'distinct_id':str(i)} for i,r in enumerate(source['rows'])};self.approve(source,choices)
         self.assertEqual(plan(self.db,self.source('later'),True)['pending'],1)
@@ -131,3 +131,16 @@ class BankTests(unittest.TestCase):
         from adapters.finance.esun_bank import extract
         self.assertIsNone(extract('2030/01/05 轉入 USD 金額 300 元'))
         self.assertIsNone(extract('2030/01/05 轉入 TWD 1,2 元'))
+    def test_actual_layout_synthetic_values_and_multi_account(self):
+        m=EmailMessage();m['Subject']=SUBJECT;m['From']='service@example.test'
+        m.set_content('此為合成雙格式')
+        m.add_alternative('<p>謹通知 您有 2 筆帳務通知</p><table><tr><th>類別</th><th>通知訊息</th><th>帳號</th><th>日期</th><th>幣別/金額</th><th>備註</th></tr><tr><td>帳務異動</td><td>帳務異動-轉入</td><td>111***001</td><td>2030/01/05</td><td>交易金額：NTD 4,200</td><td>不限用途</td></tr><tr><td>帳務異動</td><td>帳務異動-轉入</td><td>222***001</td><td>2030/01/05</td><td>交易金額：NTD 4,200</td><td>不限用途</td></tr></table><p>轉入包含薪資轉帳</p>',subtype='html')
+        s=parse(m.as_bytes(),{});self.assertEqual(len(s['rows']),2);self.assertFalse(s['blocked']);self.assertEqual(s['rows'][0]['summary'],'不限用途')
+        s=normalize(s,'self','bank');self.assertEqual(plan(self.db,s,True)['pending'],2)
+        p=plan(self.db,normalize(s,'self',None));v=coverage(self.db,'self','2030-02-01',[p]);self.assertEqual(len([a for a in v['accounts'] if a['sources']]),2)
+        from treasury.bank_cli import select_mask
+        selected=normalize(select_mask(s,'222***001'),'self','bank');self.assertEqual(selected['rows'][0]['row_no'],2);self.approve(selected)
+    def test_gmail_verified_bank_organizational_domain(self):
+        m=EmailMessage();m['Subject']=SUBJECT;m['From']='Service@info.esunbank.com';m['Authentication-Results']='mx.google.com; dmarc=pass header.from=esunbank.com';m.set_content('2030/01/05 ***0123 轉入 NTD 300 元\n共1筆')
+        self.assertTrue(parse(m.as_bytes(),{'gmail':True,'senders':['service@info.esunbank.com']})['trusted'])
+        self.assertFalse(parse(m.as_bytes(),{'gmail':False,'senders':['service@info.esunbank.com']})['trusted'])

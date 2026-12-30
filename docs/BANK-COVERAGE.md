@@ -15,6 +15,8 @@ python3 treasury fin approve --batch BATCH_ID --content-hash CONTENT_HASH
 
 `preview` 不修改 SQLite，只將預覽與原文存入私人 `imports/bank-preview`，權限 0700/0600。`stage` 在既有 FIN 副本預演，使用版本、24 小時到期時間及內容摘要核准；尚未入帳。核准後才在同一 SQLite 交易中寫入。原文與正規化資料列入 documents 備份清單。命令均沿用帳本鎖。
 
+同封含多個遮罩帳戶時禁止整封套用單一帳戶。先用 `--masked-account 'MASK'` 選定原始遮罩，再以 `--account BANK` 明確指定已確認的正式帳戶；來源列序與原文保持可追溯。遮罩只用於選擇樣本，不當作正式帳戶識別。
+
 人工更正原始內容應保留新來源。已核流水衝突不覆寫；核准後沿用 FIN 沖銷與替代機制，存在下游關聯時先處理依賴。請勿用刪表或直接修改 SQL 的方式調平。
 
 ## 郵件唯讀查詢

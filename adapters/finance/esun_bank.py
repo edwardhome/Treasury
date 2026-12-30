@@ -20,7 +20,10 @@ def parse(document,context):
             for child in part.get_payload():
                 if SUBJECT in str(child.get('Subject','')):original=child
     direct=original is outer and sender(outer) in senders
-    trusted=bool(context.get('gmail') and direct and authenticated(outer,sender(outer)))
+    aligned=authenticated(outer,sender(outer))
+    # Gmail reports the bank's organizational DMARC domain for this subdomain.
+    if sender(outer)=='service@info.esunbank.com':aligned=aligned or authenticated(outer,'service@esunbank.com')
+    trusted=bool(context.get('gmail') and direct and aligned)
     # Forwarded headers alone cannot independently authenticate the original.
     warnings=[] if trusted else ['寄件來源或轉寄原文待人工核實']
     if original is not outer and sender(outer) not in forwarders:warnings.append('外層轉寄者未核實')
@@ -50,8 +53,11 @@ def parse(document,context):
         extracted=extract(combined)
         if extracted is None:unparsed+=1;continue
         extracted.update(row_no=len(rows)+1,category=cells[0],raw_summary=combined)
+        if len(cells)==len(headers) and '帳號' in headers and '備註' in headers:
+            extracted['masked_account']=cells[headers.index('帳號')]
+            extracted['summary']=cells[headers.index('備註')] or cells[headers.index('通知訊息')]
         rows.append(extracted)
-    declared=re.search(r'(?:共|計|合計)\s*(\d+)\s*筆',full)
+    declared=re.search(r'(?:共|計|合計|有)\s*(\d+)\s*筆',full)
     mismatch=bool(unparsed or (declared and int(declared.group(1))!=len(rows)))
     if mismatch:warnings.append('宣告筆數或交易列不符：整封待核')
     if not rows:warnings.append('未辨識交易版型，不推測流水')
@@ -66,7 +72,7 @@ def extract(value):
     try:on=date(y,m,d).isoformat()
     except ValueError:return None
     # Currency-qualified amounts only: never interpret an account number as money.
-    amount=re.search(r'(?:新[臺台]幣|[臺台]幣|TWD|NT\$)\s*([\d,]+(?:\.\d+)?)',value,re.I)
+    amount=re.search(r'(?:新[臺台]幣|[臺台]幣|TWD|NTD|NT\$)\s*([\d,]+(?:\.\d+)?)',value,re.I)
     if not amount:amount=re.search(r'(?:金額[:：]?\s*)([\d,]+(?:\.\d+)?)\s*元',value)
     if not amount or not re.fullmatch(r'(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?',amount.group(1)):return None
     mask=re.search(r'[\d*XxＯ○●-]*[*XxＯ○●]+[\d*XxＯ○●-]*',value)

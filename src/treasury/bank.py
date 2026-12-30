@@ -15,11 +15,12 @@ def normalize(source,owner,aid=None):
     if s.get('product') not in ('存款','薪轉戶','交割戶','零用錢帳戶') or s.get('source_type') not in ('notification','statement','manual'):
         s['blocked']=True;s['warnings'].append('產品或來源待辨識；信用卡、信託不得混入銀行存款')
     for i,raw in enumerate(s.get('rows',[]),1):
-        r=dict(raw);r['row_no']=i;r['date']=day(r['date']);r['amount']=text(money(r['amount']));r['currency']=r.get('currency') or 'TWD';r['account_id']=aid
+        r=dict(raw);r['row_no']=int(r.get('row_no',i));r['date']=day(r['date']);r['amount']=text(money(r['amount']));r['currency']=r.get('currency') or 'TWD';r['account_id']=aid
         if r['direction'] not in ('in','out') or not re.fullmatch('[A-Z]{3}',r['currency']):raise LedgerError('bank_direction_currency')
         for key in ('balance','interest','fee'):
             r[key]=text(money(r[key])) if r.get(key) not in (None,'') else None
-        r['summary']=str(r.get('summary',''));r['row_key']=digest([s['sha256'],i]);rows.append(r)
+        r['summary']=str(r.get('summary',''));r['row_key']=digest([s['sha256'],r['row_no']]);rows.append(r)
+    if len({r['row_no'] for r in rows})!=len(rows):raise LedgerError('bank_source_row_identity_conflict')
     s['rows']=rows
     if s.get('period'):day(s['period']+'-01')
     # Document periods never come from receipt dates.
@@ -64,6 +65,7 @@ def plan(db,source,reviewed=False,resolutions=None):
         elif near and not choice.get('distinct_id'):reason='同戶同額但摘要不同，待核'
         elif conflicts:reason='同戶同日摘要相同但金額衝突，保留兩邊來源待核'
         if not aid:reason='完整帳戶對應待核；遮罩尾碼不能辨識帳戶'
+        elif len({x.get('masked_account') for x in s['rows'] if x.get('masked_account')})>1:reason='同封多帳戶，須分別指定遮罩帳戶與正式帳戶'
         elif not reviewed:reason='預覽待人工核准'
         if s.get('blocked'):reason='整份來源未通過版型或筆數檢查'
         if s['reconciliation']['difference'] not in (None,'0'):reason='期初期末不平，禁止自動調平'
@@ -155,7 +157,12 @@ def coverage(db,scope,on,previews=()):
     for a in accounts.values():groups[(a['owner_id'],a.get('institution','待確認'),a.get('product','存款'),a['account_id'],a['currency'])]=[]
     for s in unique.values():
         currencies={r['currency'] for r in s['rows']} or {'TWD'}
-        for c in currencies:groups.setdefault((s['owner_id'],s.get('institution','待確認'),s.get('product','存款'),s.get('account_id'),c),[]).append(s)
+        for c in currencies:
+            masks={r.get('masked_account') for r in s['rows'] if r['currency']==c} if not s.get('account_id') else {None}
+            for mask in masks or {None}:
+                part=dict(s,rows=[r for r in s['rows'] if r['currency']==c and (s.get('account_id') or r.get('masked_account')==mask)])
+                key=s.get('account_id') or ('unmapped:'+mask if mask else None)
+                groups.setdefault((s['owner_id'],s.get('institution','待確認'),s.get('product','存款'),key,c),[]).append(part)
     output=[]
     for (owner,bank,product,aid,currency),ss in groups.items():
         rs=[dict(r,source_id=s['source_id'],source_type=s['source_type'],received_at=s.get('received_at'),verified=s.get('approved',False)) for s in ss for r in s['rows'] if r['currency']==currency]
@@ -166,5 +173,5 @@ def coverage(db,scope,on,previews=()):
         for k in FIELDS:
             samples=[(s.get(k),s.get('approved',False)) for s in ss] if k in ('opening','closing') else [(r.get(k),r['verified']) for r in rs]
             fields[k]='已驗證' if any(v is not None and v!='' and ok for v,ok in samples) else '僅有樣本' if any(v is not None and v!='' for v,ok in samples) else '待補'
-        output.append(dict(owner_id=owner,institution=bank,product=product,account_id=aid,alias=accounts.get(aid,{}).get('alias','帳戶對應待核'),currency=currency,last_transaction=max([r['date'] for r in rs] or [None]),balance=snap['balance'] if snap else None,balance_as_of=snap['date'] if snap else None,months=periods,missing_months=[m for m in months(periods[0],on[:7]) if m not in periods] if periods else [],pending=sum(len(s['rows']) if not s.get('approved') else 0 for s in ss),fields=fields,rows=rs,sources=[dict(source_id=s['source_id'],source_type=s['source_type'],received_at=s.get('received_at'),periods=s.get('periods',[]),status='已驗證' if s.get('approved') else '僅有樣本',warnings=s.get('warnings',[]),reconciliation=s['reconciliation'],decisions=s.get('decisions',[]),parser_version=s.get('parser_version')) for s in ss]))
+        output.append(dict(owner_id=owner,institution=bank,product=product,account_id=aid,alias=accounts.get(aid,{}).get('alias','帳戶對應待核'+(' · '+aid[9:] if aid and aid.startswith('unmapped:') else '')),currency=currency,last_transaction=max([r['date'] for r in rs] or [None]),balance=snap['balance'] if snap else None,balance_as_of=snap['date'] if snap else None,months=periods,missing_months=[m for m in months(periods[0],on[:7]) if m not in periods] if periods else [],pending=sum(len(s['rows']) if not s.get('approved') else 0 for s in ss),fields=fields,rows=rs,sources=[dict(source_id=s['source_id'],source_type=s['source_type'],received_at=s.get('received_at'),periods=s.get('periods',[]),status='已驗證' if s.get('approved') else '僅有樣本',warnings=s.get('warnings',[]),reconciliation=s['reconciliation'],decisions=s.get('decisions',[]),parser_version=s.get('parser_version')) for s in ss]))
     return dict(scope=scope,as_of=on,accounts=output,missing=[dict(institution=b,product=p,status='待補' if p!='信用卡' else '不適用',note='信用卡走 CARD 流程；非存款流水' if p=='信用卡' else '尚無可驗證附件；主信箱線索不等於此帳本已接入') for b,p in CATALOG if not any(x['institution']==b and x['product']==p for x in output)])
