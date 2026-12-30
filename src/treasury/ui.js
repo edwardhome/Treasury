@@ -18,8 +18,8 @@ const labels={listed_stock:'上市股票',fund:'基金',unlisted_equity:'未上�
 const kinds={opening:'期初登錄',acquire:'取得',sell:'出售',dividend:'股息',interest:'利息',transfer_in:'移入',transfer_out:'移出',cash_deposit:'入金',cash_withdrawal:'出金',payment:'待交割付款',planned:'認購意向',reversal:'沖銷',principal_return:'本金回收'};
 const nav=[['overview','總覽','M3 10 12 3l9 7v10H4V10m5 10v-7h6v7'],['assets','資產','M3 4h7v7H3zm11 0h7v7h-7zM3 15h7v6H3zm11 0h7v6h-7z'],['ledger','流水帳','M5 3h14v18H5zM8 7h8M8 11h8M8 15h5'],['cashflow','現金流','M4 7h14m-4-4 4 4-4 4M20 17H6m4-4-4 4 4 4'],['management','管理','M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6M10 15v6']];
 for(const n of $$('.navigation'))n.innerHTML=nav.map(([id,label,path])=>'<a href="#'+id+'" data-page="'+id+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg><span>'+label+'</span></a>').join('');
-function context(){return '<div class="context">'+E(D.scope)+' · '+E(D.as_of)+' · '+E(D.base_currency)+' <button data-action="reviews">資料待補 '+(D.warnings||[]).length+'</button></div>';}
-function heading(title,eyebrow){return '<div class="page-heading"><div>'+(eyebrow?'<p class="eyebrow">'+E(eyebrow)+'</p>':'')+'<h1>'+E(title)+'</h1>'+context()+'</div></div>';}
+function context(showReviews=true){return '<div class="context">'+E(D.scope)+' · '+E(D.as_of)+' · '+E(D.base_currency)+(showReviews?' <button data-action="reviews">資料待補 '+(D.warnings||[]).length+'</button>':'')+'</div>';}
+function heading(title,eyebrow,showReviews=true){return '<div class="page-heading"><div>'+(eyebrow?'<p class="eyebrow">'+E(eyebrow)+'</p>':'')+'<h1>'+E(title)+'</h1>'+context(showReviews)+'</div></div>';}
 function note(t){return '<p class="note">'+E(t)+'</p>';}
 function legend(items){return '<div class="legend">'+items.map(([label,color,dash])=>'<span><i style="border-color:'+color+';border-top-style:'+(dash?'dashed':'solid')+'"></i>'+E(label)+'</span>').join('')+'</div>';}
 function chartBox(compact=false){return '<div class="chart-wrap'+(compact?' compact':'')+'" id="chart"></div><output class="chart-tooltip" id="chart-tip" aria-live="polite">左右方向鍵或點選圖表查看資料</output>';}
