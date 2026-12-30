@@ -82,3 +82,9 @@ FIN-03：`GET /v1/banks` 回傳目前歸屬範圍的銀行覆蓋資料。`accoun
 `GET /v1/banks` 新增 `balance_preview`（私人待核觀測、候選範圍試算、卡費觀測）及 `settlements`（券商淨額、到期日、費稅、已配對／剩餘款、狀態）。依 viewer 歸屬範圍篩選，不把其他人的預覽嵌入回應。`GET /v1/portfolio` 的 `report.analytics.settlements` 顯示同一應收；`settlement_sync` 的錯誤不等於應收歸零。
 
 所有預覽均 `posted=false`。已核銀行流水連結才可減少待交割，不提供 HTTP 下單或資金操作。完整欄位與回復方式見 [FIN04](FIN04.md)。
+
+### Asset categories and observed daily values
+
+`GET /v1/portfolio` adds `report.analytics.asset_categories` with id, label, view, count, priced_subtotal (nullable) and unpriced_count. Holdings include asset_category; scoped asset lots include instrument market. Private category assignment configuration is never embedded.
+
+`report.analytics.observed_daily` contains day, as_of, price_day, stock_value (nullable), priced_assets (nullable), unpriced_count and quality=observed. These are actual saved market value observations, not official closes or investment performance. daily_pnl and total_value are null. Existing daily snapshots remain unchanged. Top-level observation_sync reports save status; deferred persistence does not invalidate a successful market query.

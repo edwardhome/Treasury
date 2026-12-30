@@ -37,7 +37,12 @@ for(const t of [...(s.combined_timeline||s.timeline)].reverse())out+='<li><span 
 return out+'</ol></details>';}).join('');}
 
 function trustSources(){return (A.personal_finance?.owners||[]).flatMap(o=>o.ctbc_trust||[]);}
-function assetScopeTabs(history=false){if(!trustSources().length)return '';return '<nav class="asset-scope-tabs" aria-label="資產資料範圍"><a href="#assets"'+(!history?' aria-current="page"':'')+'>目前持倉<span>列入資產總額</span></a><a href="#trust-history"'+(history?' aria-current="page"':'')+'>信託資產<span>獨立估值 · 不併入總額</span></a></nav>';}
+function assetCategories(){return A.asset_categories||[{id:'bank',label:'銀行',view:'bank'},{id:'stocks',label:'股票',view:'holdings'},{id:'trust',label:'信託',view:'trust'},{id:'us',label:'美股',view:'holdings'},{id:'other',label:'其他',view:'holdings'}];}
+function assetRoute(c){return c.id==='stocks'?'assets':c.id==='trust'?'trust-history':'assets-'+c.id;}
+function isAssetRoute(p){return assetCategories().some(c=>assetRoute(c)===p);}
+function selectedAssetCategory(){return assetCategories().find(c=>assetRoute(c)===state.page)||assetCategories().find(c=>c.id==='stocks');}
+function assetScopeTabs(){return '<nav class="asset-scope-tabs" aria-label="資產分類">'+assetCategories().map(c=>'<a href="#'+E(assetRoute(c))+'"'+(state.page===assetRoute(c)?' aria-current="page"':'')+'>'+E(c.label)+'<span>'+E(c.view==='bank'?'餘額快照':c.view==='trust'?'獨立估值':c.count?c.count+' 項標的':'尚未登錄')+'</span></a>').join('')+'</nav>';}
+
 function trustHistoryCallout(){const rows=trustSources();if(!rows.length)return '';const pending=rows.reduce((n,r)=>n+(r.pending_reviews?.length||0),0);return '<section class="panel fin-callout history-callout"><div><span class="eyebrow">HISTORY · 歷史參考</span><h2>信託資產另頁估值</h2><p class="context">與目前持倉分開 · 未加入資產總額 · 無待核准入帳操作</p></div><a class="button" href="#trust-history">查看信託資產 →</a></section>';}
 function trustHistoryPage(){const f=finData(),names=[...new Set((f?.ctbc_trust||[]).flatMap(s=>(s.market_positions||[]).map(p=>p.source_symbol)))];let out=heading((!state.private&&names.length===1?names[0]+' ':'')+'信託資產','TRUST ASSETS')+assetScopeTabs(true)+note('此頁獨立呈現信託資產概況，不併入首頁資產總額。');if(!f)return out+note('尚無匯入的信託歷史。');if(A.personal_finance.owners.length>1)out+='<label>歸屬 <select id="fin-owner">'+A.personal_finance.owners.map((o,i)=>'<option value="'+i+'"'+(i===finState.owner?' selected':'')+'>'+finIdentity(o.owner_label)+'</option>').join('')+'</select></label>';return out+finCtbc(f);}
 

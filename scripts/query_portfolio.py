@@ -154,6 +154,17 @@ def main():
                             portfolio = build_unified(db, data, on)
                         finally:
                             db.close()
+                        try:
+                            with FileLock(paths.lock):
+                                observation_db = connect(paths.db)
+                                try:
+                                    from treasury.observations import capture as capture_observation, daily as observed_daily
+                                    observation_status = capture_observation(observation_db,portfolio)
+                                    portfolio['report']['analytics']['observed_daily']=observed_daily(observation_db,'all',on)
+                                finally: observation_db.close()
+                            portfolio['observation_sync']={'status':observation_status}
+                        except LedgerError as exc:
+                            portfolio['observation_sync']={'status':'deferred','reason':exc.category}
                         atomic_json(paths, 'all', 'portfolio.json', portfolio)
                         atomic_json(paths, 'all', 'broker.json', data)
                         if not args.watch:

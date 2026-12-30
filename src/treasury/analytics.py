@@ -6,7 +6,7 @@ from .model import number,text,day,ident,get,register,rows,today,ZERO
 from .portfolio import build_report
 from .sync_core import LedgerError,now
 TW=timezone(timedelta(hours=8))
-KINDS={'calendar','coverage','cash','settlement','broker_settlement','settlement_receipt','market_daily','benchmark_daily','corporate_action','flow_valuation','performance_endpoint'}
+KINDS={'portfolio_observation','calendar','coverage','cash','settlement','broker_settlement','settlement_receipt','market_daily','benchmark_daily','corporate_action','flow_valuation','performance_endpoint'}
 
 def stamp(value):
     try:
@@ -43,7 +43,10 @@ def validate_input(db,record,retry=False):
         old=db.execute('SELECT * FROM analytical_inputs WHERE record_id=?',(r['supersedes'],)).fetchone()
         if not old or old['kind']!=kind or old['scope']!=r['scope'] or old['account_id']!=r.get('account_id'):raise LedgerError('invalid_input_revision')
         if not retry and any(json.loads(x[0]).get('supersedes')==r['supersedes'] for x in db.execute('SELECT payload FROM analytical_inputs')):raise LedgerError('input_revision_already_superseded')
-    if kind in ('broker_settlement','settlement_receipt'):
+    if kind=='portfolio_observation':
+        from .observations import validate
+        validate(r)
+    elif kind in ('broker_settlement','settlement_receipt'):
         amount(r,'amount',signed=True)
         from .settlements import validate
         validate(db,r)
@@ -115,7 +118,7 @@ def put_input(db,record):
         register(db,{'entity':'source','source_id':sid,'kind':'market','label':r['source']})
         for instrument in rows(db,"SELECT * FROM instruments WHERE symbol=? AND asset_class='listed_stock'",(r['symbol'],)):
             register(db,{'entity':'valuation','valuation_id':'price-'+fingerprint([r['record_id'],instrument['instrument_id']]),'instrument_id':instrument['instrument_id'],'effective_date':r['day'],'price':r['close'],'currency':instrument['currency'],'method':'market','source_id':sid,'verification':'verified','comparable':True,'adopted':True,'share_class':instrument['share_class']})
-    if r['kind'] not in ('calendar','benchmark_daily'):
+    if r['kind'] not in ('calendar','benchmark_daily','portfolio_observation'):
         db.execute('INSERT OR IGNORE INTO recalculation_queue VALUES(?,?,?)',(r['scope'],r['effective_at'][:10],r['kind']))
     return 'new'
 

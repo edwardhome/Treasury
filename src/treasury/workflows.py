@@ -89,6 +89,8 @@ def enrich(db,data):
     data['live_api']=True
     data['analytics']={'daily':snapshots,'live':live,'intraday':all_bars,'performance':performance,'comparisons':comparisons,'holdings':groups,'holdings_by_account':by_account,'benchmark_intraday':[json.loads(r[0]) for r in db.execute('SELECT payload FROM benchmark_intraday WHERE day=? ORDER BY minute',(on,))],'offline':True}
     from .fin_report import scoped
+    from .observations import daily as observed_daily
+    data['analytics']['observed_daily']=observed_daily(db,scope,on)
     data['analytics']['personal_finance']=scoped(db,scope,on)
     from .settlements import report as settlement_report
     data['analytics']['settlements']=settlement_report(db,scope,on)

@@ -32,7 +32,7 @@
 
 @media (min-width: 1000px) { .ctbc-source > .fin-values { grid-template-columns: repeat(3,minmax(0,1fr)); } .ctbc-source .metric-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 
-.asset-scope-tabs { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-block:18px; }
+.asset-scope-tabs { display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin-block:18px; }
 .asset-scope-tabs a { border:1px solid var(--border,#39424d);border-radius:10px;padding:14px 16px;text-decoration:none;color:inherit;min-height:44px; }
 .asset-scope-tabs a[aria-current="page"] { border-color:#9cbaff;background:rgba(111,159,255,.1); }
 .asset-scope-tabs a[aria-current="page"]::before { content:'● ';color:#9cbaff; }
@@ -52,3 +52,5 @@
 .trust-market .trust-cost{border-top:1px solid var(--line);padding-top:16px;margin-top:12px}.trust-market .trust-cost .metric strong{font-size:24px}.trust-funding .metric-grid{margin:14px 0}.ctbc-source>summary{cursor:pointer;font-weight:650;min-height:44px;line-height:44px}.ctbc-source[open]>summary{margin-bottom:16px}
 
 .fin-table-scroll{max-width:100%;overflow-x:auto}.fin-renewal-scenario{min-height:44px;max-width:100%}.fin-renewal-scenario:focus-visible{outline:2px solid #93b9ff;outline-offset:3px}
+
+@media(max-width:767px){.asset-scope-tabs{display:flex;gap:6px;overflow-x:auto}.asset-scope-tabs a{flex:0 0 auto;padding:10px 14px}.asset-scope-tabs span{display:none}}
