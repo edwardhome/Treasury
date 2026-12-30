@@ -120,3 +120,8 @@ Treasury-v0.3.md
 *.mbox
 *token*.json
 email-settings.json
+
+# Private FIN/CARD construction orders; synthetic templates only.
+Treasury-FIN*.md
+Treasury-CARD*.md
+!/examples/finance.csv

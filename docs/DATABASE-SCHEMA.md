@@ -729,3 +729,7 @@
 | error | TEXT |  |  |  |
 | checked_at | TEXT |  | 是 |  |
 
+
+## 選用 schema 6：共用個人財務分錄
+
+`006_personal_finance.sql` 以同庫新增 fin_accounts、fin_batches、fin_events、fin_entries、fin_evidence、fin_event_evidence、fin_approvals、fin_snapshots、fin_meta。關聯為 accounts → fin_accounts；batches → events → entries；events ↔ evidence；batch → approval。既有股票、持倉、費稅、每日快照及績效表不改。fin_entries 的 amount 為精確十進位字串，借正貸負；每筆同幣別總和零。核心資料與衍生快照保留版本，不覆寫歷史。

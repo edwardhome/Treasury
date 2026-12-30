@@ -88,6 +88,8 @@ def enrich(db,data):
     performance=monthly(db,scope,on);performance['ranges']={r:monthly(db,scope,on,portfolio_range=r) for r in ('listed','exclude_0050')}
     data['live_api']=True
     data['analytics']={'daily':snapshots,'live':live,'intraday':all_bars,'performance':performance,'comparisons':comparisons,'holdings':groups,'holdings_by_account':by_account,'benchmark_intraday':[json.loads(r[0]) for r in db.execute('SELECT payload FROM benchmark_intraday WHERE day=? ORDER BY minute',(on,))],'offline':True}
+    from .fin_report import scoped
+    data['analytics']['personal_finance']=scoped(db,scope,on)
     from .finance import summary
     from .dca import analysis
     data['analytics']['finance']=summary(db,data)

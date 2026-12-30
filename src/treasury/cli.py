@@ -9,8 +9,11 @@ from . import model
 def parser():
     p=argparse.ArgumentParser(description='Treasury v0.3 個人自架多資產帳本')
     sub=p.add_subparsers(dest='command',required=True)
-    for name in ('init','doctor','record','correct','report','sync','reconcile','link-fill','backup','restore','migrate','attach','demo','serve','upgrade','analytics','email','finance'):
+    for name in ('init','doctor','record','correct','report','sync','reconcile','link-fill','backup','restore','migrate','attach','demo','serve','upgrade','analytics','email','finance','fin'):
         c=sub.add_parser(name);c.add_argument('--data-dir')
+        if name=='fin':
+            c.add_argument('action',choices=('upgrade','prepare','approve','summary','restore','candidates','history'))
+            c.add_argument('--file',type=Path);c.add_argument('--destination',type=Path);c.add_argument('--batch');c.add_argument('--content-hash');c.add_argument('--owner');c.add_argument('--as-of');c.add_argument('--scenario',type=Path)
         if name in ('email','finance'):
             c.add_argument('action', choices=('import','reparse','poll','book','status') if name=='email' else ('record','summary','upgrade','rollback'))
             c.add_argument('--file',type=Path);c.add_argument('--config-dir',type=Path);c.add_argument('--account');c.add_argument('--cutover');c.add_argument('--transaction');c.add_argument('--destination',type=Path)
@@ -67,6 +70,9 @@ def main(argv=None):
             finally:db.close()
             emit({'synthetic_only':True,'temporary_root':str(root),'report':str(out)});return 0
         paths=Paths(args.data_dir)
+        if args.command=='fin':
+            from .fin_cli import dispatch
+            emit(dispatch(args,paths));return 0
         if args.command in ('email','finance'):
             from .v04_cli import dispatch
             emit(dispatch(args,paths));return 0

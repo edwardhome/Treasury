@@ -10,7 +10,7 @@ def connect(path,readonly=False):
     if not path.is_file():raise LedgerError('database_missing_run_init_or_restore')
     db=sqlite3.connect(path.as_uri()+('?mode=ro' if readonly else '?mode=rw'),uri=True,timeout=.2)
     db.row_factory=sqlite3.Row;db.execute('PRAGMA foreign_keys=ON')
-    if db.execute('PRAGMA user_version').fetchone()[0]!=VERSION:
+    if db.execute('PRAGMA user_version').fetchone()[0] not in (5,6):
         db.close();raise LedgerError('explicit_migration_required')
     return db
 

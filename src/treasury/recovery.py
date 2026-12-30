@@ -45,7 +45,7 @@ def backup(db,paths,destination):
                 original=paths.document(document['relative_path'])
                 if digest(original)!=document['sha256']:raise LedgerError('attachment_hash_mismatch')
                 dest=target/'documents'/document['relative_path'];dest.parent.mkdir(mode=0o700,parents=True,exist_ok=True);shutil.copyfile(original,dest);dest.chmod(0o600)
-            manifest={'format':1,'schema':VERSION,'as_of':asof,'database_sha256':digest(target/'ledger.sqlite3'),'counts':counts(snap),'documents':documents,'projection':build_report(snap,asof,scope='all')}
+            manifest={'format':1,'schema':snap.execute('PRAGMA user_version').fetchone()[0],'as_of':asof,'database_sha256':digest(target/'ledger.sqlite3'),'counts':counts(snap),'documents':documents,'projection':build_report(snap,asof,scope='all')}
             (target/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2));(target/'manifest.json').chmod(0o600)
         finally:snap.close()
         return {'backup':str(target),'database_sha256':manifest['database_sha256']}
@@ -55,7 +55,7 @@ def restore(bundle,paths):
     bundle=Path(bundle).resolve()
     if paths.db.exists():raise LedgerError('restore_database_already_exists')
     paths.create();manifest=json.loads((bundle/'manifest.json').read_text())
-    if manifest.get('format')!=1 or manifest.get('schema') not in (3,4,VERSION):raise LedgerError('backup_format_invalid')
+    if manifest.get('format')!=1 or manifest.get('schema') not in (3,4,5,6):raise LedgerError('backup_format_invalid')
     def read_backup(path):
         db=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True);db.row_factory=sqlite3.Row;db.execute('PRAGMA foreign_keys=ON')
         if db.execute('PRAGMA user_version').fetchone()[0]!=manifest['schema']:db.close();raise LedgerError('backup_schema_mismatch')
@@ -85,7 +85,7 @@ def restore(bundle,paths):
                 shutil.copyfile(original,dest);dest.chmod(0o600)
         finally:candidate.close()
         os.replace(stage/'ledger.sqlite3',paths.db)
-        return {'restored':str(paths.db),'integrity':'ok','projection_identical':True,'schema':manifest['schema'],'upgrade_required':manifest['schema']!=VERSION}
+        return {'restored':str(paths.db),'integrity':'ok','projection_identical':True,'schema':manifest['schema'],'upgrade_required':manifest['schema'] not in (5,6)}
     finally:shutil.rmtree(stage)
 
 def migrate_v2(source,paths):

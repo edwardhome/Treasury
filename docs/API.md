@@ -50,3 +50,7 @@ v0.4 新增：
 `GET /v1/history`：僅 `all` 範圍，接受合法 Host，無查詢參數，不接受 POST／PUT。回傳 `rows`（去重逐筆成交）、`coverage`（區間／回補狀態）、`reconciliation`（成交淨股數／帳本／券商庫存）、`accounts`（內部帳戶別名及券商）、`position_writes:0`。
 
 此端點只讀本機 SQLite 與券商快照，不發出券商查詢。原有 `/v1/portfolio`、`/v1/broker` 仍只讀發布檔案。成交 `amount` 是價金，`total` 是已知實付／實收總價；缺費稅或淨額則 `total:null`。`status:conflict`／`unsupported_type` 的紀錄不列入現股成交淨股數核對。其他歸屬範圍回 404，避免跨範圍洩漏。
+
+## 個人財務開發介面
+
+本版無新增銀行網路或 HTTP 寫入端點。`treasury fin upgrade|prepare|approve|summary|history|candidates|restore` 提供本機操作；`report.analytics.personal_finance` 是核准資料的歸屬過濾唯讀模型，前端 `#personal-finance` 顯示。`summary --scenario` 僅計算情境，不寫分錄。欄位與命令見 [個人財務文件](PERSONAL-FINANCE.md)。
