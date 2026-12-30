@@ -47,6 +47,4 @@
 .trust-market .section-head h3{font-size:23px}.trust-market .badge{border-color:var(--accent);color:var(--text)}
 .trust-market .metric-grid{margin:20px 0;gap:20px}.trust-market .metric strong{font-size:clamp(25px,3vw,34px);color:var(--text)}
 .trust-market .metric small,.trust-market .metric-note,.trust-market>.context{color:#c3cddd}
-.trust-market .ctbc-next{background:var(--bg);border-left-color:var(--line);border-radius:8px;padding:16px}
-.trust-market .trust-impact{font-size:30px;font-weight:650;line-height:1.4;margin:8px 0}.trust-market .trust-impact small{font-size:13px}
-@media(max-width:599px){.trust-market{padding:16px}.trust-market .metric-grid{gap:16px}.trust-market .metric:last-child{grid-column:1/-1}.trust-market .trust-impact{font-size:28px}}
+@media(max-width:599px){.trust-market{padding:16px}.trust-market .metric-grid{gap:16px}.trust-market .metric:last-child{grid-column:1/-1}}
