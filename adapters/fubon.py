@@ -171,7 +171,7 @@ def _data(result):
 
 
 class FubonBroker:
-    """Explicitly enabled session with four fixed SDK operations only.
+    """Explicitly enabled session with fixed query-only SDK operations.
 
     QUERY_ONLY_CONFIRMED is a human attestation, not proof from the broker.
     Actual server-side permission separation remains part of A11 acceptance.
@@ -269,6 +269,43 @@ class FubonBroker:
     def _ready(self):
         if self._sdk is None or self._account is None:
             raise BrokerError("session_not_open")
+
+    def settlements(self):
+        """Broker settlement estimates only; never evidence of a bank receipt."""
+        self._ready()
+        result = _call(self._sdk.accounting.query_settlement, self._account, "3d")
+        if _get(result, "is_success") is not True:
+            raise BrokerError("settlement_query_failed")
+        data = _get(result, "data")
+        owner = _get(data, "account")
+        if not _get(owner, "branch_no") or not _get(owner, "account"):
+            raise BrokerError("settlement_account_missing")
+        self._owned(owner)
+        rows = _get(data, "details")
+        if not isinstance(rows, (list, tuple)) or len(rows)>10:
+            raise BrokerError("response_schema")
+        fields = ("buy_value","buy_fee","buy_settlement","buy_tax","sell_value",
+                  "sell_fee","sell_settlement","sell_tax","total_bs_value","total_fee",
+                  "total_tax","total_settlement_amount")
+        normalized=[]
+        for row in rows:
+            item={"source_date":_day(_get(row,"date")),"due_date":None,
+                  "currency":_get(row,"currency",None),"source":"fubon_settlement_query"}
+            due=_get(row,"settlement_date",None)
+            if due is not None:item["due_date"]=_day(due)
+            if item["currency"] is not None:
+                item["currency"]=_enum(item["currency"])
+                if not re.fullmatch(r"[A-Z]{3}",item["currency"]):raise BrokerError("response_currency")
+            for key in fields:
+                value=_get(row,key,None)
+                if value is None:item[key]=None;continue
+                try:
+                    n=Decimal(str(value))
+                    if isinstance(value,bool) or not n.is_finite():raise ValueError()
+                    item[key]=format(n,"f")
+                except (InvalidOperation,ValueError):raise BrokerError("response_number") from None
+            normalized.append(item)
+        return normalized
 
     def history(self, start, end):
         self._ready()

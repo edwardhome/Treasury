@@ -1,0 +1,12 @@
+[Unit]
+Description=Treasury read-only bank email preview
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile=%h/.config/treasury/bank-preview.env
+WorkingDirectory=%h/project/Treasury
+ExecStart=%h/.local/lib/treasury/gmail-venv/bin/python %h/project/Treasury/treasury bank poll --owner ${TREASURY_OWNER} --sender service@info.esunbank.com --sender estatement@esunbank.com --forwarder ${TREASURY_BANK_FORWARDER}
+NoNewPrivileges=true
+PrivateTmp=true

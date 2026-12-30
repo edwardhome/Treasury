@@ -6,7 +6,7 @@ from .model import number,text,day,ident,get,register,rows,today,ZERO
 from .portfolio import build_report
 from .sync_core import LedgerError,now
 TW=timezone(timedelta(hours=8))
-KINDS={'calendar','coverage','cash','settlement','market_daily','benchmark_daily','corporate_action','flow_valuation','performance_endpoint'}
+KINDS={'calendar','coverage','cash','settlement','broker_settlement','settlement_receipt','market_daily','benchmark_daily','corporate_action','flow_valuation','performance_endpoint'}
 
 def stamp(value):
     try:
@@ -43,7 +43,11 @@ def validate_input(db,record,retry=False):
         old=db.execute('SELECT * FROM analytical_inputs WHERE record_id=?',(r['supersedes'],)).fetchone()
         if not old or old['kind']!=kind or old['scope']!=r['scope'] or old['account_id']!=r.get('account_id'):raise LedgerError('invalid_input_revision')
         if not retry and any(json.loads(x[0]).get('supersedes')==r['supersedes'] for x in db.execute('SELECT payload FROM analytical_inputs')):raise LedgerError('input_revision_already_superseded')
-    if kind=='calendar':
+    if kind in ('broker_settlement','settlement_receipt'):
+        amount(r,'amount',signed=True)
+        from .settlements import validate
+        validate(db,r)
+    elif kind=='calendar':
         if type(r.get('is_open')) is not bool:raise LedgerError('calendar_open_flag_required')
         r.setdefault('exchange','TW');r.setdefault('source','manual_calendar')
     elif kind=='coverage':
@@ -139,7 +143,18 @@ def cash_state(db,scope,on,currency='TWD'):
             cum_external+=v
             if r['effective_at'][:10]==on:external+=v
     receivable=ZERO;payable=ZERO
-    for r in inputs(db,'settlement',scope,on):
+    from .settlements import reconcile
+    groups,legacy = reconcile(db,scope,on)
+    for group in groups:
+        if '待核' in group['status']:missing.append(group['status'])
+        if not group['active']:continue
+        if group['currency']!=currency:missing.append('交割匯率待補');continue
+        value=number(group['remaining'],signed=True)
+        # Receipt links refer to existing FIN cash, counted once here in analytic cash.
+        cash+=number(group['received'],signed=True)
+        if value>=0:receivable+=value
+        else:payable-=value
+    for r in legacy:
         if r['currency']!=currency:missing.append('交割匯率待補');continue
         v=number(r['amount'],signed=True)
         if not r['fees_known']:missing.append('交割費稅待補')
@@ -164,7 +179,7 @@ def source_revision(db,on):
         for table in ('holding_states','pledge_contracts','pledge_collateral','loan_interest_history','loan_payments','receivables','receivable_payments','finance_settings'):
             count=tuple(db.execute('SELECT count(*),coalesce(max(rowid),0) FROM '+table+' WHERE effective_date<=?',(on,)).fetchone())
             if count[0]:values.append((table,)+count)
-    values.append(tuple(db.execute("SELECT count(*),coalesce(max(rowid),0) FROM analytical_inputs WHERE substr(effective_at,1,10)<=? AND kind IN ('calendar','coverage','cash','settlement','market_daily','corporate_action') AND coalesce(json_extract(payload,'$.portfolio_range'),'all')='all'",(on,)).fetchone()))
+    values.append(tuple(db.execute("SELECT count(*),coalesce(max(rowid),0) FROM analytical_inputs WHERE substr(effective_at,1,10)<=? AND kind IN ('calendar','coverage','cash','settlement','broker_settlement','settlement_receipt','market_daily','corporate_action') AND coalesce(json_extract(payload,'$.portfolio_range'),'all')='all'",(on,)).fetchone()))
     return fingerprint(values)
 
 def refresh_snapshots(db):

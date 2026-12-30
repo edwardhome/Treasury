@@ -115,6 +115,9 @@ def build_unified(db, market, on):
         'quantity_source': 'event_ledger', 'price_source': 'Fubon market data across custodians',
         'trade_sync': market.get('trade_sync', {'status':'account_mapping_required'}),
     }
+    from .settlements import report as settlement_report
+    report['analytics']['settlements'] = settlement_report(db,'all',on)
+    report['analytics']['settlements']['sync'] = market.get('settlement_sync')
     from .finance import summary
     report['analytics']['finance'] = summary(db, report)
     return {'scope': 'all', 'revision': market['revision'], 'as_of': market['as_of'],

@@ -137,6 +137,17 @@ def main():
                         except (BrokerError, LedgerError) as exc:
                             data['trade_sync'] = {'status':'deferred' if exc.category=='already_running' else 'error', 'reason':exc.category}
                             if exc.category=='already_running':data['next_check_seconds']=60
+                        try:
+                            rows = broker.settlements()
+                            with FileLock(paths.lock):
+                                settlement_db = connect(paths.db)
+                                try:
+                                    from treasury.settlements import capture
+                                    added = capture(settlement_db, args.account, rows, data['as_of'])
+                                finally: settlement_db.close()
+                            data['settlement_sync'] = {'status':'ok','revisions':added,'checked_at':data['as_of']}
+                        except (BrokerError, LedgerError) as exc:
+                            data['settlement_sync'] = {'status':'error','reason':exc.category}
                         db = connect(paths.db, readonly=True)
                         try:
                             db.execute('BEGIN')

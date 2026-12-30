@@ -44,7 +44,14 @@ class ReportViewer:
             from .bank_cli import previews,mailbox_status
             from .model import today
             db=connect(self.paths.db,readonly=True)
-            try:data=coverage(db,self.scope_id,today(),previews(self.paths))
+            try:
+                data=coverage(db,self.scope_id,today(),previews(self.paths))
+                from .settlements import report as settlement_report
+                data['settlements']=settlement_report(db,self.scope_id,today())
+                from .balance_observations import load_preview
+                data['balance_preview']=load_preview(self.paths,self.scope_id)
+                from .balance_observations import settlement_scenarios
+                settlement_scenarios(data['balance_preview'],data['settlements'])
             finally:db.close()
             if self.scope_id=='all':data['mailbox_status']=mailbox_status(self.paths)
             return 200,'application/json',json.dumps(data,ensure_ascii=False).encode()

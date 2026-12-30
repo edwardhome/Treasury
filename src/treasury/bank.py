@@ -19,7 +19,7 @@ def normalize(source,owner,aid=None):
         if r['direction'] not in ('in','out') or not re.fullmatch('[A-Z]{3}',r['currency']):raise LedgerError('bank_direction_currency')
         for key in ('balance','interest','fee'):
             r[key]=text(money(r[key])) if r.get(key) not in (None,'') else None
-        r['summary']=str(r.get('summary',''));r['row_key']=digest([s['sha256'],r['row_no']]);rows.append(r)
+        r['summary']=str(r.get('summary',''));r['row_key']=digest([s.get('original_id') or s['sha256'],r['row_no']]);rows.append(r)
     if len({r['row_no'] for r in rows})!=len(rows):raise LedgerError('bank_source_row_identity_conflict')
     s['rows']=rows
     if s.get('period'):day(s['period']+'-01')
@@ -49,7 +49,7 @@ def plan(db,source,reviewed=False,resolutions=None):
     records.append(dict(base,event_id=sid,kind='bank_source',data=s))
     for row in s['rows']:
         r=dict(row);choice=resolutions.get(r['row_key'],{});fp=fingerprint(r);eid='bank-flow-'+digest([owner,aid,s['sha256'],r['row_no']]);reason=None;target=None
-        exact=[x for x in links if x.get('source_sha')==s['sha256'] and x['row_no']==r['row_no'] and x.get('account_id')==aid]
+        exact=[x for x in links if (x.get('source_sha')==s['sha256'] and x['row_no']==r['row_no'] or x.get('data',{}).get('row_key')==r['row_key']) and x.get('account_id')==aid]
         matches=[x for x in posted if fingerprint(x)==fp]
         near=[x for x in posted if x.get('account_id')==aid and x['date']==r['date'] and x['direction']==r['direction'] and x['currency']==r['currency'] and x['amount']==r['amount']]
         conflicts=[x for x in posted if r.get('summary') and x.get('account_id')==aid and x['date']==r['date'] and x['direction']==r['direction'] and x['currency']==r['currency'] and x.get('summary')==r['summary'] and x['amount']!=r['amount']]

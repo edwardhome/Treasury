@@ -128,3 +128,7 @@ Treasury-CARD*.md
 !/examples/ctbc-trust.csv
 
 !/examples/refinance.csv
+
+# Local PDF decryption material
+bank-pdf-password
+bank-preview.env

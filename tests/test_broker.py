@@ -93,6 +93,14 @@ class BrokerTests(unittest.TestCase):
         kwargs.setdefault("allow_live", True)
         return FubonBroker(self.root, sdk_factory=lambda: self.sdk, **kwargs)
 
+    def test_settlement_nullable_days_and_signed_net(self):
+        self.sdk.accounting.query_settlement=lambda account,range_: result(Obj(account=account,details=[dict(date="2026/12/01",settlement_date="2026/12/03",currency="TWD",total_settlement_amount=-19),dict(date="2026/12/02")]))
+        with self.broker() as b:
+            rows=b.settlements()
+        self.assertEqual(rows[0]['total_settlement_amount'],'-19')
+        self.assertIsNone(rows[1]['total_settlement_amount'])
+        self.assertNotIn('account',rows[0])
+
     def test_explicit_live_gate_precedes_credential_read_and_sdk(self):
         with self.assertRaisesRegex(BrokerError, "live_queries_disabled"):
             with self.broker(allow_live=False):
@@ -277,7 +285,7 @@ class BrokerTests(unittest.TestCase):
                     sdk_accesses.add(source)
         self.assertEqual(sdk_accesses, {"self._sdk.apikey_login", "self._sdk.stock",
                                       "self._sdk.stock.filled_history", "self._sdk.accounting",
-                                      "self._sdk.accounting.inventories", "sdk.logout"})
+                                      "self._sdk.accounting.inventories", "self._sdk.accounting.query_settlement", "sdk.logout"})
 
 
 if __name__ == "__main__":

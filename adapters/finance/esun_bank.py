@@ -4,13 +4,14 @@ from email import policy
 from email.utils import parseaddr
 from datetime import date
 from adapters.email.base import MAX_BYTES,HTMLText,authenticated,EmailError
-VERSION='esun-bank-v1'
+VERSION='esun-bank-v2'
 SUBJECT='玉山網路銀行每日帳務訊息通知'
 
 def detect(envelope,document):return envelope.get('format')=='eml' and SUBJECT in envelope.get('subject','')
 def parse(document,context):
     if len(document)>MAX_BYTES:raise EmailError('email_too_large')
-    outer=email.message_from_bytes(document,policy=policy.default);parts=list(outer.walk())
+    from .bank_mail import parts as bounded_parts, identity
+    outer=email.message_from_bytes(document,policy=policy.default);parts=list(bounded_parts(outer))
     if len(parts)>100:raise EmailError('mime_parts_limit')
     senders=set(context.get('senders',[]));forwarders=set(context.get('forwarders',[]))
     sender=lambda m:parseaddr(str(m.get('From','')))[1].lower()
@@ -61,7 +62,7 @@ def parse(document,context):
     mismatch=bool(unparsed or (declared and int(declared.group(1))!=len(rows)))
     if mismatch:warnings.append('宣告筆數或交易列不符：整封待核')
     if not rows:warnings.append('未辨識交易版型，不推測流水')
-    return dict(parser_version=VERSION,source_id=context.get('source_id') or hashlib.sha256(document).hexdigest(),sha256=hashlib.sha256(document).hexdigest(),source_type='notification',institution='玉山銀行',product='存款',received_at=context.get('received_at'),period=None,rows=rows,trusted=trusted,blocked=mismatch or not rows,warnings=warnings,opening=None,closing=None,complete=False)
+    return dict(parser_version=VERSION,source_id='esun-original:'+identity(original)[0],original_id=identity(original)[0],content_hash=identity(original)[1],envelope_id=context.get('source_id'),sha256=hashlib.sha256(document).hexdigest(),source_type='notification',institution='玉山銀行',product='存款',received_at=context.get('received_at'),period=None,rows=rows,trusted=trusted,blocked=mismatch or not rows,warnings=warnings,opening=None,closing=None,complete=False)
 
 def extract(value):
     direction=re.search(r'轉(入|出)',value)
