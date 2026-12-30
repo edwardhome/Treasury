@@ -167,6 +167,8 @@ def summary(db,report):
         result.append(dict(contract_id=cid,label=c.get('label','質押借款'),verified=bool(c.get('verified')),outstanding=text(outstanding),interest_accrued=text(interest),interest_paid=text(paid) if c.get('history_complete') else None,interest_payable=text(payable),collateral_value=text(value) if collateral_known else None,maintenance_ratio=text(ratio),trigger_price=text(trigger),collateral=collateral,rates=rates,maturity=c.get('maturity'),days_to_maturity=(date.fromisoformat(c['maturity'])-date.fromisoformat(on)).days if c.get('maturity') else None,scenarios=[dict(drop=str(p),collateral_value=text(value*(1-Decimal(p))),maintenance_ratio=text(ratio*(1-Decimal(p))) if ratio is not None else None) for p in ('0.1','0.2','0.3')] if collateral_known else []))
     for c in fin_contracts:
         own_rows=[r for r in fin_rows if r['owner_id']==c['owner_id']]
+        from .liability_editor import profile
+        c=profile(own_rows,c,on)
         principal=current_principal(own_rows,c['debt_id'],on)
         rates=[r for r in own_rows if r['kind']=='debt_rate' and r['debt_id']==c['debt_id'] and r.get('verified')]
         if c['currency']==report['base_currency'] and principal is not None:

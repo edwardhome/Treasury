@@ -81,13 +81,10 @@ def report(db,owner,on,scenario=None):
             if c['contract_id'] in mapped or c.get('scope')!=owner:continue
             # Legacy 'all' is unassigned, never silently attributed to this owner.
             schedules.append(dict(debt_id='legacy:'+c['contract_id'],label='既有質押借款（待歸屬／排程核對）',currency='TWD',principal=None,maturity=c.get('maturity'),estimated_end=None,actual_end=None,status='未定',rows=[],assumptions=['須指定既有合約對應並核准本金，避免與新增負債重複'],regular_payment=None,remaining_interest=None))
-    card_balances={}
-    for e in entries:
-        if e['category'].startswith('card:'):card_balances[(e['currency'],e['category'])]=card_balances.get((e['currency'],e['category']),ZERO)+signed(e['amount'])
-    for (currency,category),value in card_balances.items():
-        if value>=0:continue
-        schedules.append(dict(debt_id=category,label='信用卡應付 · '+category.split(':')[-1],currency=currency,principal=text(-value),maturity=None,estimated_end=None,actual_end=None,status='未定',rows=[],assumptions=['使用共用分錄餘額；尚無還款排程'],regular_payment=None,remaining_interest=None))
-        t=debt_totals.setdefault(currency,dict(principal_known='0',principal_missing=0,due_30='0'));t['principal_known']=text(money(t['principal_known'])-value)
+    from .liability_editor import cards
+    for c in cards(fs,entries,on):
+        schedules.append(dict(c,maturity=None,estimated_end=None,actual_end=c['as_of'] if c['closed'] else None,status='已結清' if c['closed'] else '未定',rows=[],assumptions=['已確認卡費快照及後續分錄；不重記期初消費'],regular_payment=None,remaining_interest=None))
+        t=debt_totals.setdefault(c['currency'],dict(principal_known='0',principal_missing=0,due_30='0'));t['principal_known']=text(money(t['principal_known'])+money(c['principal']))
     releases=release_summary(schedules,on)
     # Refinance has a new monthly payment; show net budget difference, never income.
     for r in fs:

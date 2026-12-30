@@ -18,6 +18,8 @@ SCHEMAS={
  'receivable_payment':('債權收款紀錄',[('claim_id','私人債權','claim'),('principal','已收回本金','number'),('interest','已收到利息','number'),('fees','相關費用','number'),('cash_event_id','已記帳利息事件（防止重計）','cash_event')]),
  'settings':('完整性確認',[('assets_complete','全部資產範圍已確認','bool'),('liabilities_complete','全部負債範圍已確認','bool'),('funding_cost_complete','本年度資金成本紀錄已補齊','bool'),('dca_history_complete','定期定額全歷史及股息已核對','bool')])
 }
+from .liability_editor import SCHEMA as LIABILITY_SCHEMA
+SCHEMAS['liability']=LIABILITY_SCHEMA
 IDENTITIES={'pledge_contract':'contract_id','collateral':'collateral_id','receivable':'claim_id'}
 
 def notes(paths):
@@ -30,20 +32,27 @@ def notes(paths):
 def combined_version(db,paths):return fingerprint([version(db),notes(paths)])
 
 def version(db):
-    return fingerprint({t:[tuple(r) for r in db.execute('SELECT * FROM '+t+' ORDER BY rowid')] for t in list(TABLES.values())+['holding_states','asset_events','lots','allocations']})
+    return fingerprint({t:[tuple(r) for r in db.execute('SELECT * FROM '+t+' ORDER BY rowid')] for t in list(TABLES.values())+['holding_states','asset_events','lots','allocations']+(['fin_meta'] if db.execute("SELECT 1 FROM sqlite_master WHERE name='fin_meta'").fetchone() else [])})
 
 def model(db,paths):
     rows=notes(paths)
     for kind,table in TABLES.items():
         allrows=entries(db,table,'9999-12-31','all')
         for r in allrows:rows.append(dict(r,kind=kind))
+    from .liability_editor import records
+    from .fin_core import facts,exists
+    from .liabilities import CATEGORIES
+    history=[dict(r,effective_date=r['date'],maintenance_note=r.get('maintenance_note','')) for r in facts(db) if r['kind'] in ('debt_profile','debt_balance','debt_close','card_balance') and r.get('maintenance_note')] if exists(db) else []
+    rows+=records(db)
     options={
+     'party':[dict(value=r['party_id'],label=r['name']) for r in db.execute('SELECT * FROM parties')],
+     'liability_category':[dict(value=k,label=v) for k,v in CATEGORIES],
      'account':[dict(value=r['account_id'],label=r['alias']) for r in db.execute('SELECT * FROM accounts')],
      'lot':[dict(value=r['lot_id'],label=r['name']+' · '+r['lot_id']) for r in db.execute('SELECT l.lot_id,i.name FROM lots l JOIN instruments i USING(instrument_id)')],
      'contract':[dict(value=r['contract_id'],label=r.get('label') or r['contract_id']) for r in latest([r for r in rows if r['kind']=='pledge_contract'],'contract_id')],
      'claim':[dict(value=r['claim_id'],label=r['borrower']) for r in latest([r for r in rows if r['kind']=='receivable'],'claim_id')],
      'cash_event':[dict(value=r['event_id'],label=r['effective_date']+' · '+r['amount']+' · '+r['event_id']) for r in db.execute("SELECT event_id,effective_date,amount FROM asset_events WHERE kind='interest'")]}
-    return dict(schemas=SCHEMAS,records=rows,options=options,version=combined_version(db,paths),today=today())
+    return dict(schemas=SCHEMAS,records=rows,liability_history=history,options=options,version=combined_version(db,paths),today=today())
 
 def normalize(db,body,paths):
     if not isinstance(body,dict) or set(body)!={'version','kind','base_id','values','effective_date','note','request_id'}:raise ReviewError('invalid_request')
@@ -56,6 +65,12 @@ def normalize(db,body,paths):
     if not isinstance(body['note'],str) or not 1<=len(body['note'].strip())<=1000:raise ReviewError('note_required',field='note')
     fields=SCHEMAS[kind][1];values=body['values']
     if not isinstance(values,dict) or set(values)!={f[0] for f in fields}:raise ReviewError('invalid_fields')
+    if kind=='liability':
+        for key,label,typ in fields:
+            v=values[key]
+            if typ=='bool' and type(v) is not bool:raise ReviewError('invalid_field',field=key)
+            if typ!='bool' and v is not None and (not isinstance(v,str) or len(v)>200):raise ReviewError('invalid_field',field=key)
+        return dict(kind=kind,body=body)
     base={}
     if body['base_id']:
         if kind in ('loan_payment','receivable_payment'):raise ReviewError('payment_append_only')
@@ -102,6 +117,21 @@ def handle(paths,method,raw):
         try:
             if not isinstance(body,dict) or body.get('version')!=combined_version(db,paths):raise ReviewError('review_conflict',409)
             r=normalize(db,body,paths)
+            if r['kind']=='liability':
+                from .liability_editor import events,trial as liability_trial,post as liability_post
+                items=events(db,body);after=liability_trial(db,items)
+                if method=='POST':return dict(preview=True,liability=True,record=body['values'],after_items=after,ledger_writes=0)
+                if method!='PUT':raise ReviewError('method_not_allowed',405)
+                from .sync_core import backup_database
+                destination=paths.backups/('before-web-liability-'+body['request_id']+'.sqlite3')
+                if destination.exists():raise ReviewError('review_conflict',409)
+                backup_database(db,destination)
+                result=liability_post(db,items);published=True
+                try:
+                    from .v04_cli import publish_current
+                    publish_current(db,paths)
+                except Exception:published=False
+                return dict(saved=True,published=published,result=result,book_writes=len(items),cash_writes=0,position_writes=0,version=version(db))
             if r['kind']=='review_note':
                 if not r.get('note_id') or not r.get('detail'):raise ReviewError('field_required',field='detail')
                 if method=='POST':return dict(preview=True,note_only=True,record=r,ledger_writes=0)

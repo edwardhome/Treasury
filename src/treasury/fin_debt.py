@@ -20,7 +20,7 @@ def current_principal(rows,did,on):
     settlements=[r for r in rows if r['kind']=='refinance_settlement' and r['bank_date']<=on]
     draws=[r for r in settlements if intents[r['intent_id']]['new_debt_id']==did]
     if not snapshots and not draws:return None
-    anchor=max(snapshots,key=lambda r:r['date']) if snapshots else None
+    anchor=max(enumerate(snapshots),key=lambda item:(item[1]['date'],item[0]))[1] if snapshots else None
     p=money(anchor['principal']) if anchor else ZERO
     start=anchor['date'] if anchor else '0001-01-01'
     for r in rows:
@@ -65,6 +65,8 @@ def business(d,c):
 def schedule(rows,did,on,scenario=None):
     scenario=scenario or {};c=latest(rows,'debt_contract',did,on)
     if not c:raise LedgerError('fin_debt_required')
+    from .liability_editor import profile
+    c=profile(rows,c,on)
     p=current_principal(rows,did,on);result=dict(debt_id=did,label=c.get('label','負債'),currency=c['currency'],principal=text(p),maturity=c.get('maturity'),estimated_end=None,actual_end=None,status='未定',rows=[],assumptions=[],regular_payment=c.get('regular_payment'),scenario=scenario,remaining_interest=None)
     from .liabilities import category
     result['liability_category']=category(c)
@@ -97,7 +99,7 @@ def schedule(rows,did,on,scenario=None):
     first=date.fromisoformat(c['next_due']) if c.get('next_due') else None
     basis=c.get('basis');method=c['method'];terms=c.get('terms');start_n=int(c.get('next_installment',1))
     balances=[r for r in rows if r['kind']=='debt_balance' and r['debt_id']==did and r['date']<=on and r.get('verified')]
-    anchor=max(balances,key=lambda r:r['date']) if balances else {}
+    anchor=max(enumerate(balances),key=lambda item:(item[1]['date'],item[0]))[1] if balances else {}
     snapshot_installment=int(anchor.get('next_installment',start_n))
     if not first or not terms or basis is None or method=='unknown':
         for d in due:

@@ -7,7 +7,7 @@ from decimal import Decimal
 from .model import number,text,day,ident,today
 from .sync_core import LedgerError,now,ensure_account
 ZERO=Decimal(0)
-KINDS={'ctbc_observation','ctbc_source','ctbc_transfer_match','account','account_update','deposit_snapshot','bank_in','bank_out','transfer_out','transfer_in','expense','card_charge','card_payment','investment_settlement','borrow','lend','principal_received','payroll','salary_receipt','salary_match','net_salary_reclass','debt_contract','debt_balance','debt_rate','debt_due','debt_payment','debt_allocate','debt_draw','debt_close','refinance','trust_statement','trust_contribution','trust_entitlement','trust_buy','trust_dividend','trust_unlock','trust_transfer_out','trust_transfer_in','reserve','journal'}
+KINDS={'ctbc_observation','ctbc_source','ctbc_transfer_match','account','account_update','deposit_snapshot','bank_in','bank_out','transfer_out','transfer_in','expense','card_charge','card_payment','investment_settlement','borrow','lend','principal_received','payroll','salary_receipt','salary_match','net_salary_reclass','debt_contract','debt_profile','card_balance','debt_balance','debt_rate','debt_due','debt_payment','debt_allocate','debt_draw','debt_close','refinance','trust_statement','trust_contribution','trust_entitlement','trust_buy','trust_dividend','trust_unlock','trust_transfer_out','trust_transfer_in','reserve','journal'}
 
 def encode(x):return json.dumps(x,sort_keys=True,ensure_ascii=False,separators=(',',':'))
 def digest(x):return hashlib.sha256(encode(x).encode()).hexdigest()
@@ -74,7 +74,13 @@ def compile_event(db,r):
         elif db.execute('SELECT 1 FROM fin_accounts WHERE account_id=?',(aid,)).fetchone():raise LedgerError('fin_account_exists')
         return out
     if aid:account(db,aid,owner,currency)
-    if kind in ('deposit_snapshot','debt_balance'):
+    if kind=='card_balance':
+        ident(r['card_id']);amt('principal')
+        for old in facts(db,owner):
+            if old['kind']=='card_balance' and old['currency']==currency and old['card_id']!=r['card_id'] and (old['card_id'].startswith(r['card_id']+':') or r['card_id'].startswith(old['card_id']+':')):raise LedgerError('liability_card_snapshot_overlap')
+        if r.get('verified') is not True or not isinstance(r.get('label'),str) or not r['label'].strip():raise LedgerError('fin_confirmation_required')
+        if type(r.get('closed')) is not bool or r['closed'] and amt('principal')!=0:raise LedgerError('liability_closed_requires_zero')
+    elif kind in ('deposit_snapshot','debt_balance'):
         amt('balance' if kind=='deposit_snapshot' else 'principal')
         if kind=='debt_balance' and not lookup(db,owner,'debt_contract','debt_id',r['debt_id']):raise LedgerError('fin_debt_required')
         if r.get('available') is not None:amt('available')
@@ -152,7 +158,12 @@ def compile_event(db,r):
             if r.get('quantum','1') not in ('1','0.01'):raise LedgerError('fin_money_precision')
         else:
             if not contract or contract['currency']!=currency:raise LedgerError('fin_debt_required')
-            if kind=='debt_rate':
+            if kind=='debt_profile':
+                from .liabilities import CATEGORIES
+                if r.get('liability_category') not in dict(CATEGORIES) or not r.get('label'):raise LedgerError('liability_label_category_required')
+                if r.get('maturity'):day(r['maturity'])
+                if r.get('regular_payment') is not None:amt('regular_payment')
+            elif kind=='debt_rate':
                 if r.get('known_on'):day(r['known_on'])
                 if type(r.get('verified')) is not bool:raise LedgerError('fin_confirmation_required')
                 if amt('rate')>1 or r.get('basis_date') not in ('effective','observed'):raise LedgerError('fin_rate_invalid')

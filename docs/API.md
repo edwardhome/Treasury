@@ -103,3 +103,10 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 `report.analytics.card_email` 提供查詢時間、郵件／交易／待核數、auto_post 及最多一百筆核對摘要，包含卡末碼、日期、金額、幣別、類型及 reconciliation；不回傳原信、完整卡號或 OAuth。帳單、繳款郵件不寫第二次費用或銀行異動。
 
 既有 `/v1/live`、`/v1/intraday?date=YYYY-MM-DD` 供首頁盤中資產 K 線更新。缺少現金或前日基準時 daily_pnl/total_value 為 null，可切換 stock_value。行情連線正常不代表休市期間有新 K 線；資料缺口保留。
+
+
+### 負債前端維護與淨資產
+
+已認證的 `/v1/maintenance` 新增 `kind=liability`。GET 回傳目前餘額及 liability_history；POST 僅在記憶體副本預覽，PUT 經版本檢查、自動備份後追加 FIN 事件。穩定 request_id 保護重送，歸屬、幣別及原始識別不可變，未來日期／早於目前基準的餘額拒絕。信用卡快照不產生現金分錄；結清不自動模擬付款。
+
+`report.analytics.finance` 新增 display_total_liabilities、display_net_assets、display_net_basis；使用與首頁總資產一致的快照口徑。僅負債範圍確認且所有已登錄本金可計算時顯示，其他情況為 null。既有正式 total_liabilities/net_assets 及績效完整性判斷維持獨立。負債 items 增加 maintenance_id，僅全帳本已認證入口可據此維護。
