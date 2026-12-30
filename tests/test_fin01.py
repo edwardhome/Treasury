@@ -271,3 +271,8 @@ class FINTests(unittest.TestCase):
         self.post(self.r('debt_payment',account_id='bank',debt_id='loan',date='2030-01-20',amount='1200',allocations=[dict(due_id='due-55',principal='1025',interest='175',fees='0')]))
         s=self.view('2030-01-25')['debts'][0];first=s['rows'][0]
         self.assertEqual(s['principal'],'68975');self.assertEqual(first['principal'],'1200');self.assertEqual(first['interest'],'0');self.assertEqual(first['payment'],'1200');self.assertEqual(first['remaining_due'],'1200');self.assertEqual(first['paid']['principal'],'1025');self.assertFalse(first['actual'])
+    def test_F05_trust_unlock_date_and_source_account_guard(self):
+        self.post(self.r('trust_buy',account_id='trust',lot_id='dated',symbol='SYNTH',quantity='40',amount='400',fees='0',trade_evidence='manual',overlap_checked=True,acquired_on='2030-01-01',unlock_on='2030-01-20',rights='vested'))
+        with self.assertRaises(LedgerError):self.post(self.r('trust_unlock',account_id='trust',lot_id='dated',quantity='20'))
+        self.post(self.r('trust_unlock',account_id='trust',date='2030-01-20',lot_id='dated',quantity='20'))
+        with self.assertRaises(LedgerError):self.post(self.r('trust_transfer_out',account_id='bank',date='2030-01-21',lot_id='dated',quantity='20',transfer_id='wrong-account'))

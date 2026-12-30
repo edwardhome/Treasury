@@ -215,10 +215,12 @@ def compile_event(db,r):
             lot=lookup(db,owner,'trust_buy','lot_id',r['lot_id']);q=amt('quantity')
             unlocked=sum((money(p['quantity']) for p in facts(db,owner) if p['kind']=='trust_unlock' and p['lot_id']==r['lot_id']),ZERO)
             if not lot or lot.get('rights')!='vested' or unlocked+q>money(lot['quantity']):raise LedgerError('fin_unlock_exceeds_quantity')
+            if aid!=lot['account_id'] or (lot.get('unlock_on') and on<day(lot['unlock_on'])):raise LedgerError('fin_unlock_account_or_date')
         else:
             lot=lookup(db,owner,'trust_buy','lot_id',r['lot_id']);q=amt('quantity');tid=ident(r['transfer_id'])
             if not lot:raise LedgerError('fin_trust_lot_required')
             if kind=='trust_transfer_out':
+                if aid!=lot['account_id']:raise LedgerError('fin_trust_transfer_source_account')
                 sent=sum((money(p['quantity']) for p in facts(db,owner) if p['kind']==kind and p['lot_id']==r['lot_id']),ZERO)
                 unlocked=sum((money(p['quantity']) for p in facts(db,owner) if p['kind']=='trust_unlock' and p['lot_id']==r['lot_id']),ZERO)
                 if sent+q>unlocked or lookup(db,owner,kind,'transfer_id',tid):raise LedgerError('fin_transfer_exceeds_unlocked')
