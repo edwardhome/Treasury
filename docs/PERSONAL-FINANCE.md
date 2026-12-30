@@ -115,6 +115,7 @@ python3 treasury fin summary --data-dir "$FIN_DATA" --owner demo-owner --as-of 2
 | 來源／格式 | 狀態 | 啟用條件 |
 |---|---|---|
 | 人工 JSON、CSV | 已完成，僅手動 | manual-v1 白名單；預覽／雜湊核准 |
+| 中信持股信託 CP950／UTF-8 CSV | 已完成手動解析、批次核准與歷史核對 | [格式、CLI、過帳限制](CTBC-TRUST.md) |
 | CARD 共用帳務介面 | 合成替身驗證 | 實際 CARD 分支接入後整合測試 |
 | 銀行通知、月結 EML | 尚待樣本，停用 | 去識別樣本、來源驗證與回歸測試 |
 | 薪資／信託 PDF、XML | 尚待樣本，停用 | 最小授權樣本、欄位證據、獨立版本補丁 |

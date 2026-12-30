@@ -7,7 +7,7 @@ from decimal import Decimal
 from .model import number,text,day,ident,today
 from .sync_core import LedgerError,now,ensure_account
 ZERO=Decimal(0)
-KINDS={'account','account_update','deposit_snapshot','bank_in','bank_out','transfer_out','transfer_in','expense','card_charge','card_payment','investment_settlement','borrow','lend','principal_received','payroll','salary_receipt','salary_match','net_salary_reclass','debt_contract','debt_balance','debt_rate','debt_due','debt_payment','debt_allocate','debt_draw','debt_close','refinance','trust_statement','trust_contribution','trust_entitlement','trust_buy','trust_dividend','trust_unlock','trust_transfer_out','trust_transfer_in','reserve','journal'}
+KINDS={'ctbc_observation','ctbc_source','ctbc_transfer_match','account','account_update','deposit_snapshot','bank_in','bank_out','transfer_out','transfer_in','expense','card_charge','card_payment','investment_settlement','borrow','lend','principal_received','payroll','salary_receipt','salary_match','net_salary_reclass','debt_contract','debt_balance','debt_rate','debt_due','debt_payment','debt_allocate','debt_draw','debt_close','refinance','trust_statement','trust_contribution','trust_entitlement','trust_buy','trust_dividend','trust_unlock','trust_transfer_out','trust_transfer_in','reserve','journal'}
 
 def encode(x):return json.dumps(x,sort_keys=True,ensure_ascii=False,separators=(',',':'))
 def digest(x):return hashlib.sha256(encode(x).encode()).hexdigest()
@@ -33,7 +33,9 @@ def account(db,aid,owner,currency):
     r=db.execute('SELECT * FROM fin_accounts WHERE account_id=?',(aid,)).fetchone()
     if not r or r['owner_id']!=owner or r['currency']!=currency:raise LedgerError('fin_account_owner_currency')
     return json.loads(r['payload'])
-def semantic(r):return {k:v for k,v in r.items() if k not in ('event_id','evidence','duplicate_of','distinct_confirmed','replaces')}
+def semantic(r):
+    if r.get('kind')=='ctbc_observation':return dict(kind=r['kind'],owner_id=r['owner_id'],account_id=r['account_id'],currency=r['currency'],identity=r['data']['identity'],occurrence=r['data']['occurrence'],content_hash=r['data']['content_hash'])
+    return {k:v for k,v in r.items() if k not in ('event_id','evidence','duplicate_of','distinct_confirmed','replaces')}
 def normalized(r):
     r=dict(r);r['event_id']=ident(r['event_id']);r['owner_id']=ident(r['owner_id'])
     if r['kind'] not in KINDS:raise LedgerError('fin_kind_invalid')
@@ -54,6 +56,9 @@ def compile_event(db,r):
     def cash(value,bank=aid):
         account(db,bank,owner,currency);line('deposit',value,bank)
     def amt(key='amount'):return money(r[key])
+    if kind.startswith('ctbc_'):
+        from .ctbc_import import validate_record
+        return validate_record(db,r)
     if kind in ('account','account_update'):
         if r.get('mode','transactions') not in ('transactions','monthly','pocket','disabled'):raise LedgerError('fin_account_mode')
         if r.get('ownership') not in ('self','family','custody','unknown'):raise LedgerError('fin_ownership_required')
@@ -195,7 +200,9 @@ def compile_event(db,r):
             if r['rights']=='vested':line('trust_cash:'+aid,amt());line('employee_benefit',-amt())
         elif kind=='trust_buy':
             if not r.get('trade_evidence') or not r.get('overlap_checked'):raise LedgerError('fin_trust_trade_evidence_required')
-            ident(r['lot_id']);ident(r['symbol']);day(r['acquired_on']);amt('quantity')
+            ident(r['lot_id']);ident(r['symbol']);amt('quantity')
+            if r.get('acquired_on') is not None:day(r['acquired_on'])
+            elif not (r.get('date_basis')=='source_interval_end' and day(r['acquisition_start'])<=day(r['acquisition_end'])==on):raise LedgerError('fin_acquisition_interval_required')
             if amt('quantity')<=0 or r.get('rights') not in ('vested','conditional','unknown'):raise LedgerError('fin_trust_rights_quantity')
             if lookup(db,owner,kind,'lot_id',r['lot_id']) or db.execute('SELECT 1 FROM lots WHERE lot_id=?',(r['lot_id'],)).fetchone():raise LedgerError('fin_trust_lot_overlap')
             if r.get('funding'):
@@ -277,7 +284,7 @@ def _apply(db,records,batch):
                 old=db.execute('SELECT * FROM fin_events WHERE event_id=?',(r['replaces'],)).fetchone()
                 if not old or old['owner_id']!=r['owner_id'] or old['reversal_of'] or db.execute('SELECT 1 FROM fin_events WHERE reversal_of=?',(r['replaces'],)).fetchone():raise LedgerError('fin_correction_target')
                 if old['kind'] in ('account','account_update'):raise LedgerError('fin_account_correction_not_supported')
-                if old['kind'].startswith('trust_'):raise LedgerError('fin_trust_correction_requires_linked_review')
+                if old['kind'].startswith(('trust_','ctbc_')):raise LedgerError('fin_trust_correction_requires_linked_review')
                 if old['currency']!=r['currency']:raise LedgerError('fin_correction_currency')
                 old_payload=json.loads(old['payload'])
                 dependent_keys=['related_event_id','receipt_id','payment_id']

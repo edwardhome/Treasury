@@ -12,7 +12,8 @@ def parser():
     for name in ('init','doctor','record','correct','report','sync','reconcile','link-fill','backup','restore','migrate','attach','demo','serve','upgrade','analytics','email','finance','fin'):
         c=sub.add_parser(name);c.add_argument('--data-dir')
         if name=='fin':
-            c.add_argument('action',choices=('upgrade','prepare','approve','summary','restore','candidates','history'))
+            c.add_argument('action',choices=('upgrade','prepare','approve','summary','restore','candidates','history','ctbc-preview','ctbc-prepare'))
+            c.add_argument('--files',nargs='+',type=Path);c.add_argument('--envelopes',type=Path);c.add_argument('--account');c.add_argument('--source-id',default='ctbc-employee-trust');c.add_argument('--query-start');c.add_argument('--query-end');c.add_argument('--mode',choices=('history','after_cutover'),default='history');c.add_argument('--cutover');c.add_argument('--mapping',type=Path)
             c.add_argument('--file',type=Path);c.add_argument('--destination',type=Path);c.add_argument('--batch');c.add_argument('--content-hash');c.add_argument('--owner');c.add_argument('--as-of');c.add_argument('--scenario',type=Path)
         if name in ('email','finance'):
             c.add_argument('action', choices=('import','reparse','poll','book','status') if name=='email' else ('record','summary','upgrade','rollback'))

@@ -54,3 +54,9 @@ v0.4 新增：
 ## 個人財務開發介面
 
 本版無新增銀行網路或 HTTP 寫入端點。`treasury fin upgrade|prepare|approve|summary|history|candidates|restore` 提供本機操作；`report.analytics.personal_finance` 是核准資料的歸屬過濾唯讀模型，前端 `#personal-finance` 顯示。`summary --scenario` 僅計算情境，不寫分錄。欄位與命令見 [個人財務文件](PERSONAL-FINANCE.md)。
+
+### 個人財務：手動信託來源
+
+離線報表 `personal_finance.owners[].ctbc_trust[]` 提供來源別名、last_import、last_transaction、verified_through、status、covered、gaps、suggested、summary、timeline。`summary.balances` 的 cash_change/net_quantity_change 是期間變動，calculated_cash/calculated_quantity 可為 null，balance_verified 固定為 false，不能充當銀行核實餘額。時間軸區分 purchase/sale/transfer，保留交易區間與來源單價，轉出成本未知為 null。完整帳號和來源原文不輸出，其他 owner 資料仍由既有 scope 過濾。
+
+沒有新增 HTTP 寫入或下載端點。批次建立與雜湊核准使用 [本機 CLI](CTBC-TRUST.md)，沿用共用 FIN 寫入鎖與原子性。

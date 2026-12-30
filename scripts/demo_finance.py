@@ -43,6 +43,9 @@ def main():
     try:
         apply_batch(db,[dict(entity='party',party_id='demo-owner',name='示範使用者'),dict(entity='instrument',instrument_id='demo-instrument',name='示範員工持股',asset_class='listed_stock',currency='TWD',unit='股',symbol='DEMO',liquidatable=True),dict(entity='valuation',valuation_id='demo-quote',instrument_id='demo-instrument',effective_date='2030-01-15',price='21.5',currency='TWD',method='market',verification='verified',comparable=True,adopted=True)],True);migrate(db,paths.backups/'before-fin.sqlite3')
         p=prepare(db,records());approve(db,p['batch_id'],p['content_hash'])
+        from treasury.ctbc_import import load,envelope,stage
+        q=prepare(db,[dict(kind='account',event_id='demo-ctbc-account',owner_id='demo-owner',account_id='demo-ctbc',date='2029-01-01',currency='TWD',ownership='self',account_type='trust',alias='信託歷史核對')]);approve(db,q['batch_id'],q['content_hash'])
+        q=stage(db,paths,load([envelope(ROOT/'examples/ctbc-trust.csv','synthetic-source')],'demo-ctbc'),'demo-owner','demo-ctbc')['approval'];approve(db,q['batch_id'],q['content_hash'])
         d=enrich(db,build_report(db,'2030-01-15',scope='all'));d['synthetic']=True;d['live_api']=False
         dest=paths.reports/'index.html';dest.write_text(render(d));dest.chmod(0o600)
         inp=paths.imports/'finance.csv'

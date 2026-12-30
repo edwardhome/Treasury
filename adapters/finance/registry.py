@@ -1,7 +1,7 @@
 """Allowlisted patch interface shared by future CARD adapters."""
-from . import manual
+from . import manual,ctbc_trust
 from treasury.sync_core import LedgerError
-PATCHES={'manual-v1':manual}
+PATCHES={'manual-v1':manual,ctbc_trust.VERSION:ctbc_trust}
 SUPPORT={'csv':'manual-v1','json':'manual-v1','eml':None,'pdf':None,'xml':None}
 
 def parse(envelope,document,context):

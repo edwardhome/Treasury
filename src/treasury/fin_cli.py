@@ -12,11 +12,20 @@ def dispatch(args,paths):
         return rollback(args.file,args.destination)
     paths.check(True)
     with FileLock(paths.lock):
-        db=connect(paths.db,readonly=args.action in ('summary','candidates','history'))
+        db=connect(paths.db,readonly=args.action in ('summary','candidates','history','ctbc-preview'))
         try:
             if args.action=='upgrade':
                 from .fin_migrate import migrate
                 return migrate(db,paths.backups/('before-fin01-'+uuid.uuid4().hex+'.sqlite3'))
+            if args.action in ('ctbc-preview','ctbc-prepare'):
+                from .ctbc_import import envelope,load,plan,stage
+                if not args.owner or not args.account:raise LedgerError('ctbc_owner_account_required')
+                if bool(args.files)==bool(args.envelopes):raise LedgerError('ctbc_choose_files_or_envelopes')
+                if args.files and len(args.files)>1 and (args.query_start or args.query_end):raise LedgerError('ctbc_multi_file_ranges_require_envelopes')
+                envelopes=json.loads(args.envelopes.read_text()) if args.envelopes else [envelope(p,args.source_id,args.query_start,args.query_end) for p in args.files]
+                loaded=load(envelopes,args.account);mapping=json.loads(args.mapping.read_text()) if args.mapping else {}
+                result=plan(db,loaded,args.owner,args.account,args.mode,args.cutover,mapping) if args.action=='ctbc-preview' else stage(db,paths,loaded,args.owner,args.account,args.mode,args.cutover,mapping)
+                return {k:v for k,v in result.items() if k!='records'}
             if args.action=='candidates':
                 return [dict(batch_id=r['batch_id'],content_hash=r['content_hash'],base_revision=r['base_revision'],expires_at=r['expires_at'],status=r['status'],records=len(json.loads(r['payload']))) for r in db.execute('SELECT * FROM fin_batches ORDER BY created_at DESC')]
             if args.action=='history':
