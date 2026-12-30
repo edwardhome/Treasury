@@ -71,3 +71,11 @@ python3 scripts/build_release.py /absolute/external/Treasury-release
 既有 schema 4 執行 `python3 treasury finance upgrade --commit`，會先以 SQLite backup API 備份並在副本驗證。新裝使用 `treasury init` 建立 schema 5。v0.3 schema 3 先走 `treasury upgrade`。操作、欄位、排程與回滾見 [v0.4 使用說明](docs/V04.md)，HTTP 欄位見 [API](docs/API.md)。
 
 Gmail 是選用依賴，不影響無網路、無 SDK 的初始化、手動登錄與報表。郵件輪詢預設只建立待核證據；不會把歷史通知再加到期初持股，不會呼叫券商下單或 Gmail 修改介面。所有真實 `.eml`、OAuth JSON、合約與借款人資料留在私有目錄，禁止加入發行包。
+
+### 前端人工維護與 SQLite 結構
+
+「管理」現在提供郵件候選編輯與資料維護入口，採本機編輯金鑰、儲存前預覽、追加歷史與自動備份。郵件更正不直接入帳；借款、擔保品、利率、債權及已發生收付款可在確認後登錄。自動券商同步仍是唯讀查詢。
+
+- [使用與部署說明](docs/MAINTENANCE.md)
+- [SQLite 資料流程、關聯與擴充方式](docs/DATABASE.md)
+- [完整資料表／欄位／外鍵](docs/DATABASE-SCHEMA.md)

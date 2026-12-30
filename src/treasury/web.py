@@ -1,4 +1,4 @@
-"""Private-network HTTP viewer of one pre-generated report scope; never opens SQLite."""
+"""Private report viewer plus authenticated, isolated email review drafts."""
 import hashlib
 import ipaddress
 import json
@@ -72,7 +72,7 @@ class ReportViewer:
         if method not in ('GET','HEAD'):return 405,'text/plain; charset=utf-8',b'Read only\n'
         path=urlsplit(target).path
         if path.startswith('/v1/'):return self.read_model(target)
-        if path=='/healthz':return 200,'application/json; charset=utf-8',b'{"status":"ok","read_only":true}\n'
+        if path=='/healthz':return 200,'application/json; charset=utf-8',b'{"status":"ok","read_only":false,"broker_read_only":true}\n'
         name='index.html' if path=='/' else path[1:] if path.startswith('/') else ''
         if name not in FILES:return 404,'text/plain; charset=utf-8',b'Not found\n'
         current=self.root/'current'
@@ -125,12 +125,36 @@ def handler_for(viewer,host):
                     self.wfile.flush();time.sleep(1)
             except (OSError,ValueError):pass
             self.close_connection=True
+        def reviews(self):
+            from .review_editor import response
+            kind='application/json; charset=utf-8'
+            def error(status,code):return status,kind,json.dumps({'error':code}).encode()
+            if self.command not in ('GET','PUT','POST'):return error(405,'method_not_allowed')
+            origin=self.headers.get_all('Origin',[])
+            expected='http://'+self.headers.get('Host','')
+            if self.headers.get('Sec-Fetch-Site')=='cross-site' or (origin and origin!=[expected]):return error(403,'origin_rejected')
+            if len(self.headers.get_all('Authorization',[]))!=1:return error(401,'editor_key_required')
+            raw=b''
+            if self.command in ('PUT','POST'):
+                if origin!=[expected]:return error(403,'origin_required')
+                lengths=self.headers.get_all('Content-Length',[])
+                if self.headers.get('Transfer-Encoding') or len(lengths)!=1 or not lengths[0].isdigit():return error(400,'invalid_length')
+                length=int(lengths[0])
+                if length>16384:return error(413,'request_too_large')
+                if self.headers.get('Content-Type','').split(';')[0]!='application/json':return error(415,'json_required')
+                raw=self.rfile.read(length)
+                if len(raw)!=length:return error(400,'invalid_length')
+            status,data=response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw,maintenance=self.path=='/v1/maintenance')
+            self.close_connection=True
+            return status,kind,json.dumps(data,ensure_ascii=False).encode()
         def handle_view(self):
             valid_host=len(self.headers.get_all('Host',[]))==1 and host_matches(self.headers.get('Host'),host,self.connection.getsockname()[0])
             if self.command=='GET' and self.path=='/v1/stream' and valid_host:
                 self.stream();return
             if not valid_host:
                 status,kind,body=400,'text/plain; charset=utf-8',b'Invalid host\n'
+            elif self.path in ('/v1/email/reviews','/v1/maintenance'):
+                status,kind,body=self.reviews()
             else:status,kind,body=viewer.response(self.path,self.command)
             self.send_response(status)
             self.send_header('Content-Type',kind)
@@ -156,6 +180,6 @@ def serve(paths,bind='127.0.0.1',port=50003,owner=None,scope=None):
     if not 1024<=port<=65535:raise LedgerError('port_must_be_1024_to_65535')
     viewer=ReportViewer(paths,owner,scope)
     with ThreadingHTTPServer((address,port),handler_for(viewer,address+':'+str(port))) as server:
-        print(json.dumps({'read_only':True,'bind':address,'port':port}),flush=True)
+        print(json.dumps({'broker_read_only':True,'bind':address,'port':port}),flush=True)
         try:server.serve_forever()
         except KeyboardInterrupt:pass

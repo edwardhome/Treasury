@@ -26,3 +26,21 @@ v0.4 新增：
 ## 多介面監聽
 
 `treasury serve --bind 0.0.0.0 --port 50003 --scope all` 可同時從主機的區網、私有 VPN 與 loopback 位址連入。0.0.0.0 是監聽設定，瀏覽器使用主機實際 IP。Host 必須符合該連線的本機目的位址與端口；拒絕任意網域與錯誤端口。預設仍為 127.0.0.1，程式不修改路由、防火牆或 VPN。
+
+## 人工維護 API
+
+此區取代「所有 HTTP 入口一律唯讀」的舊限制。既有報表 GET 保持唯讀；只有以下兩個本機維護端點可寫入，沒有任何券商交易呼叫。
+
+所有請求需 `Authorization: Bearer <editor.key>`、合法 Host，且僅 `all` 範圍。寫入另需相同來源的 Origin、`Content-Type: application/json`、Content-Length，最多 16 KiB。沒有 CORS 跨站開放。金鑰由本機 `scripts/setup_editor.py` 建立，不出現在 HTML、查詢參數或日誌。
+
+| 方法及路徑 | 行為 |
+|---|---|
+| `GET /v1/email/reviews` | 取得候選原始欄位、人工覆核值、版本、狀態與歷史 |
+| `PUT /v1/email/reviews` | 儲存 `id, source_version, revision, values, status, note`。status 為 draft/reviewed/excluded；values 必須含完整表單欄位。正式帳本寫入數固定為 0 |
+| `GET /v1/maintenance` | 回傳表單 schema、既有版本、可選帳戶／批次、資料版本 |
+| `POST /v1/maintenance` | 記憶體副本預覽，無帳本寫入 |
+| `PUT /v1/maintenance` | 再驗證版本，備份後追加財務版本並重新發布；核對備註僅寫人工維護庫 |
+
+維護 POST/PUT 格式為 `version, kind, base_id, values, effective_date, note, request_id`；request_id 是 32 字元 UUID hex，kind 及 values 使用 GET 回傳的 schema。空白數值傳 null，布林值傳 JSON boolean。修改後必須重新預覽。409 表示來源或版本變動，需重新載入後核對；400 表示欄位不符合規則，輸入不應清空。已入帳候選禁止直接修改。保存成功但發布失敗時回 `saved:true, published:false`，不可誤認未儲存而再次新增。
+
+`GET /healthz` 現在回 `read_only:false, broker_read_only:true`，區分本機帳務維護與券商唯讀操作。獨立靜態 HTML 匯出本身仍不能寫帳。
