@@ -113,6 +113,13 @@ class BatchTests(unittest.TestCase):
         before=[tuple(r) for r in self.db.execute('SELECT * FROM asset_events')];self.commit(data,mapping=mapping);self.commit(data,mapping=mapping)
         self.assertEqual(before,[tuple(r) for r in self.db.execute('SELECT * FROM asset_events')]);self.assertEqual(len([r for r in facts(self.db) if r['kind']=='ctbc_transfer_match']),1)
         s=source_status(self.db,'owner','2030-02-01')[0];self.assertEqual(s['unmatched_transfers'],0);self.assertEqual(s['summary']['totals']['fees'],'4')
+    def test_history_pending_and_quarterly_cadence(self):
+        self.commit(self.inputs([statement(withdrawal=True)]),mapping={'cadence':'quarterly'})
+        r=source_status(self.db,'owner','2030-05-01')[0]
+        self.assertTrue(r['history_only']);self.assertEqual(r['cadence'],'quarterly');self.assertEqual(r['observation_count'],6);self.assertEqual(r['file_count'],1)
+        self.assertEqual(len(r['pending_reviews']),6);self.assertIsNone(r['verified_through'])
+        self.assertEqual(r['summary']['balances'][0]['calculated_quantity'],None)
+        self.assertEqual(len(facts(self.db)),8)
     def test_source_alias_change_does_not_duplicate_account_transactions(self):
         data=self.inputs();self.commit(data);e=dict(data[0]['envelope'],source_id='another-downloader')
         p=self.commit(load([e],'trust'));self.assertEqual(p['new'],0)

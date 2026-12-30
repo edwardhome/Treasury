@@ -68,3 +68,7 @@ python3 treasury fin approve --data-dir "$FIN_DATA" \
 未來下載器僅交付 envelope 和本機原檔，沒有資料庫寫入權限。本版沒有網銀登入、OTP、會話交接或排程下載。
 
 合成範本：[ctbc-trust.csv](../examples/ctbc-trust.csv)。執行 `python3 scripts/demo_finance.py` 可產生隔離示範報表。`python3 scripts/test_offline.py` 驗證既有帳本與 F11–F14；測試全為虛構資料。CARD 真實通知／月帳單去重（F15）仍待對應解析器及去識別樣本，不宣稱通過。
+
+## 正式使用的顯示邊界
+
+「資產」以兩個入口分開目前持倉與信託歷史。歷史模式不寫 asset_events、lots、allocations 或 fin_entries，不影響現有成本、持股與損益。歷史頁集中列出期初、股數、費用來源、完整期間、公司權益及券商入庫對應待核。只匯歷史資料時，首頁顯示歷史入口，不生成沒有銀行／負債資料支持的財務指標。
