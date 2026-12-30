@@ -56,7 +56,9 @@ def active_events(db,as_of=None):
     end=day(as_of or today())
     data=rows(db,'SELECT rowid AS sequence,* FROM asset_events WHERE effective_date<=? ORDER BY effective_date,recorded_at,rowid',(end,))
     reversed_ids={r['related_event_id'] for r in data if r['kind']=='reversal'}
-    return [r for r in data if r['kind']!='reversal' and r['event_id'] not in reversed_ids]
+    from .source_policy import current
+    retired=set(current(db,end).get('retired_lots',[]))
+    return [r for r in data if r['kind']!='reversal' and r['event_id'] not in reversed_ids and r['lot_id'] not in retired]
 
 def transfers(events):
     groups={}
@@ -175,6 +177,8 @@ def register(db,record):
 
 def record_event(db,r):
     kind=r['kind'];eid=ident(r['event_id']);effective=day(r['effective_date'])
+    from .source_policy import current
+    if r.get('lot_id') in current(db,effective).get('retired_lots',[]):raise LedgerError('retired_baseline_not_bookable')
     if kind not in KINDS:raise LedgerError('event_kind_invalid')
     if kind=='reversal':raise LedgerError('use_correct_for_reversals')
     account=get(db,'accounts','account_id',r['account_id']);instrument=get(db,'instruments','instrument_id',r['instrument_id']);lot=get(db,'lots','lot_id',r['lot_id'])

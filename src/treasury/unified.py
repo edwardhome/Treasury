@@ -26,7 +26,7 @@ def build_unified(db, market, on):
     for asset in report['assets']:
         symbol = asset['symbol']
         qty = number(asset['quantity'])
-        quoted = asset['asset_class'] == 'listed_stock' and asset['currency'] == 'TWD' and symbol in quotes
+        quoted = asset['asset_class'] == 'listed_stock' and asset['currency'] == 'TWD' and symbol in quotes and quotes[symbol]['price_day']<=on
         asset['manual_reference_price'] = asset['reference_price']
         if quoted:
             quote = quotes[symbol]
@@ -72,6 +72,8 @@ def build_unified(db, market, on):
     report['warnings'] = extra_warnings + [{'lot_id': a['lot_id'], 'instrument': a['name'], 'reason': reason}
                           for a in report['assets'] for reason in a['warnings']]
     report = enrich(db, report)
+    from .trust_market import mark
+    mark(report,market)
     from .trade_history import mark_broker
     mark_broker(report['analytics'].get('trade_history'),market)
     groups = report['analytics']['holdings']

@@ -126,7 +126,8 @@ def main():
                         db = connect(paths.db, readonly=True)
                         try:
                             book = build_report(db, on, scope='all')
-                            symbols = market_symbols(book)
+                            from treasury.trust_market import requested_symbols
+                            symbols = market_symbols(book) | requested_symbols(db,on)
                         finally:
                             db.close()
                         data = broker.snapshot(pause=lambda: time.sleep(.25), symbols=symbols)

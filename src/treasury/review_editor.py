@@ -54,7 +54,11 @@ def source_rows(paths):
     check_path(paths.db,False)
     if paths.db.is_symlink():raise ReviewError('review_storage_invalid',503)
     db=connect(paths.db,readonly=True)
-    try:return [dict(r) for r in db.execute("SELECT transaction_id,payload,status,event_id FROM email_transactions WHERE status!='superseded'")]
+    try:
+        from .source_policy import email_history
+        from .model import today
+        history=email_history(db,today())
+        return [dict(r,reference_only=r['transaction_id'] in history) for r in db.execute("SELECT transaction_id,payload,status,event_id FROM email_transactions WHERE status!='superseded'")]
     finally:db.close()
 
 def view(row, history):
@@ -67,6 +71,7 @@ def view(row, history):
                 status='source_changed' if stale else latest['status'] if latest else 'pending',
                 note=latest['note'] if latest else '',source_changed=stale,booked=bool(row['event_id']),
                 formal=bool(source.get('formal')),reasons=source.get('reasons',[]),
+                reference_only=bool(row.get('reference_only')),approval_required=not row.get('reference_only',False) and not row['event_id'] and (stale or not latest or latest['status']=='draft'),
                 history=[dict(revision=r['revision'],status=r['status'],values=json.loads(r['values_json']),note=r['note'],at=r['created_at']) for r in reversed(history)])
 
 def listing(paths):
@@ -77,7 +82,7 @@ def listing(paths):
             histories.setdefault(r['transaction_id'],[]).append(r)
         items=[view(r,histories.get(r['transaction_id'],[])) for r in rows]
         items.sort(key=lambda r:(r['values'].get('date') or '',r['id']),reverse=True)
-        return dict(items=items,book_writes=0)
+        return dict(items=items,book_writes=0,approval_required=sum(r['approval_required'] for r in items),historical_count=sum(r['reference_only'] for r in items))
     finally:db.close()
 
 def validate(body):

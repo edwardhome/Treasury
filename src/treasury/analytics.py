@@ -192,8 +192,10 @@ def snapshot(db,on,scope='all',currency='TWD',quality='verified',reason=None,com
     book_cash=sum((number(a['converted_value']) for a in assets if a['asset_class']=='cash' and a['converted_value'] is not None),ZERO)
     if book_cash and any(inputs(db,k,scope,on) for k in ('cash','settlement')):reasons.append('現金帳本重疊需明確配對')
     subtotal=priced+cs['cash']+cs['receivable']-cs['payable']
-    complete=None if reasons else subtotal
     before=(date.fromisoformat(on)-timedelta(days=1)).isoformat()
+    from .source_policy import current
+    if current(db,on)!=current(db,before):reasons.append('持倉來源切換日，不計投資損益')
+    complete=None if reasons else subtotal
     previous=next((s for s in active_snapshots(db,scope,currency) if s['day']==before),None)
     pnl=complete-number(previous['total_value'])-cs['external'] if complete is not None and previous and previous['total_value'] is not None else None
     data={'schema_version':4,'source_revision':source_revision(db,on),'scope':scope,'day':on,'as_of':on+'T18:30:00+08:00','currency':currency,'source_type':quality,'quality':'partial' if reasons else quality,'stock_value':text(stock),'priced_assets':text(priced),'subtotal':text(subtotal),'total_value':text(complete),'cash':text(cs['cash']) if not any('現金' in x for x in reasons) else None,'receivable':text(cs['receivable']),'payable':text(cs['payable']),'net_flow':text(cs['external']),'cumulative_net_flow':text(cs['cumulative_external']),'daily_pnl':text(pnl),'reasons':sorted(set(reasons)),'items':assets,'is_open':cal['is_open'] if cal else None}

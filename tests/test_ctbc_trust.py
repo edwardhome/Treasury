@@ -67,6 +67,26 @@ class BatchTests(unittest.TestCase):
     def stage(self,data,**kw):return stage(self.db,self.paths,data,'owner','trust',**kw)
     def commit(self,data,**kw):
         p=self.stage(data,**kw);self.assertTrue(p['can_prepare'],p.get('pending'));a=p['approval'];approve(self.db,a['batch_id'],a['content_hash']);return p
+    def test_separate_market_value_and_resignation_scenario(self):
+        from treasury.finance import record
+        from treasury.trust_market import mark,requested_symbols
+        from treasury.portfolio import build_report
+        from treasury.workflows import enrich
+        apply_batch(self.db,[dict(entity='instrument',instrument_id='synthetic-trust-stock',name='合成信託股',asset_class='listed_stock',currency='TWD',unit='股',symbol='SYNTH')],True)
+        self.commit(self.inputs([statement(withdrawal=True)]))
+        with self.db:record(self.db,dict(kind='settings',record_id='mapping',effective_date='2030-01-01',trust_market_symbols={'trust':{'SYNTH-TRUST':'synthetic-trust-stock'}}),True)
+        before=build_report(self.db,'2030-02-01',scope='all');report=enrich(self.db,before)
+        self.assertEqual(requested_symbols(self.db,'2030-02-01'),{'SYNTH'})
+        market=dict(status='ok',quotes={'SYNTH':dict(price='17.5',price_day='2030-02-01',price_at='2030-02-01T10:00:00+08:00')})
+        mark(report,market);source=report['analytics']['personal_finance']['owners'][0]['ctbc_trust'][0];p=source['market_positions'][0]
+        self.assertEqual(p['company_quantity'],'18');self.assertEqual(p['self_quantity'],'18')
+        self.assertEqual(p['total_value'],'630.0');self.assertEqual(p['resignation_scenario'],'315.0')
+        self.assertIsNone(p['actual_resignation_loss']);self.assertFalse(p['balance_verified']);self.assertEqual(source['approval_required'],0)
+        self.assertEqual(report['totals']['priced_assets'],'0');self.assertEqual(self.db.execute('SELECT count(*) FROM asset_events').fetchone()[0],0)
+        market['quotes']['SYNTH']['price_day']='2030-02-02';mark(report,market);self.assertIsNone(p['total_value'])
+        market['quotes']={};mark(report,market);self.assertIsNone(p['resignation_scenario'])
+        self.assertEqual(scoped(self.db,'other','2030-02-01')['owners'][0]['ctbc_trust'],[])
+
     def test_F12_five_quarters_reordered_renamed_repeated(self):
         periods=['2029-01','2029-04','2029-07','2029-10','2030-01'];data=self.inputs([statement(p) for p in reversed(periods)])
         p=self.commit(data);self.assertEqual(p['new'],20)

@@ -10,7 +10,9 @@ from .workflows import enrich,atomic_json,export_root
 from .email_ingest import ingest,preview,book
 
 def safe_summary(db):
-    return dict(messages=db.execute('SELECT count(*) FROM email_messages').fetchone()[0],transactions=db.execute("SELECT count(*) FROM email_transactions WHERE status!='superseded'").fetchone()[0],formal_transactions=sum(bool(json.loads(r[0]).get('formal')) for r in db.execute("SELECT payload FROM email_transactions WHERE status!='superseded'")),pending=db.execute("SELECT count(*) FROM email_transactions WHERE status='review'").fetchone()[0],book_writes=0)
+    from .source_policy import email_history
+    history=email_history(db,today())
+    return dict(messages=db.execute('SELECT count(*) FROM email_messages').fetchone()[0],transactions=db.execute("SELECT count(*) FROM email_transactions WHERE status!='superseded'").fetchone()[0],formal_transactions=sum(bool(json.loads(r[0]).get('formal')) for r in db.execute("SELECT payload FROM email_transactions WHERE status!='superseded'")),pending=sum(r[0] not in history for r in db.execute("SELECT transaction_id FROM email_transactions WHERE status='review'")),historical_count=len(history),book_writes=0)
 
 def publish_current(db,paths):
     from .unified import build_unified

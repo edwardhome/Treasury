@@ -87,3 +87,5 @@ Gmail 是選用依賴，不影響無網路、無 SDK 的初始化、手動登錄
 個人財務開發版提供離線存款、薪資、信託核對與負債試算；採明確 schema 6 遷移與預覽／雜湊核准，不會自動啟用正式帳本。[操作、格式、驗收邊界及還原說明](docs/PERSONAL-FINANCE.md)。合成示範：`python3 scripts/demo_finance.py`。
 
 員工信託新增原始 CP950／UTF-8 CSV 多檔預覽、去重、歷史匯撥核對與唯讀時間軸，詳見 [CTBC 手動匯入](docs/CTBC-TRUST.md)。預設歷史模式不增加現有持股；本開發版不自動部署或匯入正式帳本。
+
+持倉來源切換、郵件歷史分類與信託獨立行情估值，參閱 [來源與估值說明](docs/source-selection.md)。

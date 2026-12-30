@@ -38,6 +38,12 @@ def record(db,r,commit=False):
         if r.get('include_interest') is not None and type(r['include_interest']) is not bool:raise LedgerError('finance_boolean_required')
         if kind in ('loan_payment','receivable_payment') and any(r.get(k) is None for k in ('principal','interest','fees')):raise LedgerError('payment_components_required')
         if kind=='settings':
+            if 'holding_source_policy' in r:
+                from .source_policy import validate
+                validate(db,r['holding_source_policy'],on,scope)
+            for aid,mapping in r.get('trust_market_symbols',{}).items():
+                get(db,'accounts','account_id',aid)
+                for instrument in mapping.values():get(db,'instruments','instrument_id',instrument)
             for d in r.get('dca_dividends',[]):day(d['date']);d['amount']=text(number(d['amount']))
         numeric={'pledge_contract':('principal','call_ratio','collateral_factor'), 'collateral':('quantity',),'rate':('annual_rate',),'loan_payment':('principal','interest','fees'),'receivable':('original_principal','impairment','annual_rate','interest_receivable'),'receivable_payment':('principal','interest','fees')}.get(kind,())
         for key in numeric:

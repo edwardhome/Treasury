@@ -28,11 +28,15 @@ def event_fraction(db,event,end,owner=None,unassigned=False):
 
 def build_report(db,as_of=None,base_currency='TWD',owner=None,scope=None):
     end=day(as_of or today())
+    from .source_policy import current
+    source_policy=current(db,end)
     if (owner is None)==(scope is None) or scope not in (None,'all','unassigned'):raise LedgerError('explicit_ownership_scope_required')
     label=get(db,'parties','party_id',owner)['name'] if owner else ('全部帳戶持有量（非歸屬加總）' if scope=='all' else '未分配／待確認歸屬')
     events=active_events(db,end);ps=positions(db,end);items=[];ledger=[];warnings=[];monthly={};selected_lots=set();selected_accounts=set();totals={k:ZERO for k in ('priced_assets','liquidatable_value','available_cash','annual_income','principal_return')};excluded=0;income_excluded=0
     for (account_id,lot_id),p in ps.items():
         lot=get(db,'lots','lot_id',lot_id);instrument=get(db,'instruments','instrument_id',lot['instrument_id']);account=get(db,'accounts','account_id',account_id)
+        source_basis=source_policy.get('accepted_lots',{}).get(lot_id)
+        lot_review=lot['needs_review'] and not source_basis
         fraction=selected_fraction(db,lot_id,end,owner,scope=='unassigned')
         related=[e for e in events if e['lot_id']==lot_id and e['account_id']==account_id]
         scoped_history=[e for e in related if event_fraction(db,e,end,owner,scope=='unassigned')>0]
@@ -76,7 +80,7 @@ def build_report(db,as_of=None,base_currency='TWD',owner=None,scope=None):
         ratio,fx_day=fx(db,instrument['currency'],base_currency,end)
         converted=reference*ratio if reference is not None and ratio is not None else None
         liquid=ZERO
-        if (instrument['asset_class']=='cash' or instrument['liquidatable']) and not stale and not lot['needs_review'] and quote_price is not None and (quotation is None or quotation['verification']=='verified'):
+        if (instrument['asset_class']=='cash' or instrument['liquidatable']) and not stale and not lot_review and quote_price is not None and (quotation is None or quotation['verification']=='verified'):
             liquid=max(qty-locked,ZERO)*quote_price
         liquid_converted=liquid*ratio if ratio is not None else None
         available=(max(qty-locked,ZERO)*ratio if instrument['asset_class']=='cash' and ratio is not None else ZERO)
@@ -90,7 +94,7 @@ def build_report(db,as_of=None,base_currency='TWD',owner=None,scope=None):
         if ratio is None:reasons.append('缺匯率：'+instrument['currency']+' → '+base_currency)
         if quotation and quotation['verification']=='user_supplied':reasons.append('手動參考股價，尚未與行情或券商核對')
         if stale:reasons.append('價格逾期：'+price_day)
-        if lot['needs_review']:reasons.append('歷史批次待核')
+        if lot_review:reasons.append('歷史批次待核')
         if carrying is None:reasons.append('缺成本')
         if scope=='all' and sum((v['quantity'] for v in allocation.values()),ZERO)<total_capacity:reasons.append('部分歸屬待確認')
         for reason in reasons:warnings.append({'lot_id':lot_id,'instrument':instrument['name'],'reason':reason})
@@ -98,6 +102,7 @@ def build_report(db,as_of=None,base_currency='TWD',owner=None,scope=None):
         for q in rows(db,'SELECT * FROM valuations WHERE instrument_id=? AND effective_date<=? ORDER BY effective_date,recorded_at',(instrument['instrument_id'],end)):
             timeline.append({**{k:q[k] for k in ('effective_date','recorded_at','price','currency','method','verification','comparable','adopted','share_class')},'source':get(db,'sources','source_id',q['source_id'])['label']})
         items.append(dict(account=account['alias'],account_id=account_id,instrument_id=instrument['instrument_id'],name=instrument['name'],asset_class=instrument['asset_class'],currency=instrument['currency'],unit=instrument['unit'],symbol=instrument['symbol'],share_class=instrument['share_class'],lot_id=lot_id,acquired_on=lot['acquired_on'],quantity=text(qty),average_cost=text((carrying-pending_cost)/qty) if carrying is not None and qty else None,reference_price=text(quote_price),pending_quantity=text(pending_qty),cost=text(carrying),reference_value=text(reference),unrealized_change=text(unrealized),realized_pnl=text(realized),converted_value=text(converted),locked_quantity=text(locked),lock_until=lot['lock_until'],lock_condition=lot['lock_condition'],liquidatable_value=text(liquid_converted),available_cash=text(available),valuation_method=method,valuation_date=price_day,fx_date=fx_day,fx_direction=instrument['currency']+'/'+base_currency,status=status,history_complete=bool(lot['history_complete']),warnings=reasons,valuations=timeline))
+        if source_basis:items[-1]['source_basis']=source_basis
     for e in events:
         if e['lot_id'] not in selected_lots:continue
         fraction=event_fraction(db,e,end,owner,scope=='unassigned')
