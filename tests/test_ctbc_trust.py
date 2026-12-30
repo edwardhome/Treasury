@@ -87,6 +87,25 @@ class BatchTests(unittest.TestCase):
         market['quotes']={};mark(report,market);self.assertIsNone(p['resignation_scenario'])
         self.assertEqual(scoped(self.db,'other','2030-02-01')['owners'][0]['ctbc_trust'],[])
 
+    def test_combined_cost_cash_and_history_do_not_book_positions(self):
+        self.commit(self.inputs([statement(withdrawal=True)]))
+        before=self.db.execute('SELECT count(*) FROM fin_events').fetchone()[0]
+        source=source_status(self.db,'owner','2030-02-01')[0]
+        p=source['market_positions'][0]
+        self.assertEqual(p['quantity'],'36');self.assertEqual(p['purchase_costs'],{'personal':'1003','account':'2006'})
+        self.assertEqual(p['transferred_or_sold_quantity'],'14')
+        self.assertEqual(source['summary']['balances'][0]['cash_change'],'194')
+        self.assertEqual(source['summary']['balances'][0]['unassigned_fees'],'4')
+        purchases=[r for r in source['combined_timeline'] if r['type']=='purchase']
+        transfers=[r for r in source['combined_timeline'] if r['type']=='transfer']
+        self.assertEqual(len(purchases),1);self.assertEqual(purchases[0]['amount'],'2006');self.assertEqual(purchases[0]['quantity'],'50')
+        self.assertIsNone(purchases[0]['fee']);self.assertNotIn('fund',purchases[0])
+        self.assertEqual(len(transfers),1);self.assertEqual(transfers[0]['quantity'],'14');self.assertEqual(transfers[0]['fee'],'4')
+        self.assertEqual(self.db.execute('SELECT count(*) FROM fin_events').fetchone()[0],before)
+        self.assertEqual(self.db.execute('SELECT count(*) FROM asset_events').fetchone()[0],0)
+        self.assertEqual(source_status(self.db,'other','2030-02-01'),[])
+        self.assertEqual(source_status(self.db,'owner','2030-01-01'),[])
+
     def test_F12_five_quarters_reordered_renamed_repeated(self):
         periods=['2029-01','2029-04','2029-07','2029-10','2030-01'];data=self.inputs([statement(p) for p in reversed(periods)])
         p=self.commit(data);self.assertEqual(p['new'],20)

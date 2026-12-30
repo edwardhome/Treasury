@@ -7,6 +7,21 @@ from .ctbc_import import summaries,month_after
 from .fin_core import facts
 from .model import text
 
+def combined_timeline(timeline):
+    """Presentation groups only; original funding provenance remains immutable."""
+    grouped={}
+    for row in timeline:
+        key=tuple(row.get(k) for k in ('type','start','end','transfer_date','symbol','currency','status'))
+        grouped.setdefault(key,[]).append(row)
+    result=[]
+    for group in grouped.values():
+        r={k:v for k,v in group[0].items() if k!='fund'}
+        for k in ('quantity','amount','fee','cost'):
+            r[k]=text(sum((Decimal(x[k]) for x in group),Decimal(0))) if all(x.get(k) is not None for x in group) else None
+        r['price']=text(sum((Decimal(x['price'])*Decimal(x['quantity']) for x in group),Decimal(0))/Decimal(r['quantity'])) if r['type']=='purchase' and Decimal(r['quantity']) and all(x.get('price') is not None for x in group) else None
+        result.append(r)
+    return result
+
 def source_status(db,owner,on):
     fs=facts(db,owner,on);by_account=defaultdict(list);sources=defaultdict(list);matches=[]
     for r in fs:
@@ -17,6 +32,7 @@ def source_status(db,owner,on):
     for aid,observations in by_account.items():
         receipts=sources[aid];order={r[0]:i for i,r in enumerate(db.execute('SELECT event_id FROM fin_events ORDER BY rowid'))};receipts.sort(key=lambda r:order[r['event_id']]);latest=receipts[-1] if receipts else {};rows=[r['data'] for r in observations]
         summary=summaries(rows,latest.get('opening'),latest.get('fee_source'))
+        for month in summary['months']:month['contributions']=text(Decimal(month['company'])+Decimal(month['self']))
         active=[r for r in rows if not (r['section']=='income_expense' and r['all_zero'])]
         last=max((r['end'] for r in active),default=None);intervals=[]
         for receipt in receipts:
@@ -62,5 +78,5 @@ def source_status(db,owner,on):
         if latest.get('company_rights','unknown')=='unknown':pending.append('公司提撥權益與解鎖條款待核')
         if any(r['data']['section']=='withdrawal' and Decimal(r['data']['withdrawn'])>0 and r['event_id'] not in linked for r in observations):pending.append('領回與既有券商入庫的對應待核')
         from .trust_market import projected
-        results.append(dict(market_positions=projected(db,aid,rows,on),approval_required=0,pending_reviews=pending,history_only=latest.get('mode','history')=='history',observation_count=len(observations),file_count=len({f['sha256'] for receipt in receipts for f in receipt['files']}),account_id=aid,label=next((r.get('alias','員工信託') for r in reversed(fs) if r['kind'] in ('account','account_update') and r.get('account_id')==aid),'員工信託'),last_import=created,last_transaction=last,verified_through=through,status=status,cadence=cadence,covered=merged,gaps=gaps,suggested=dict(start=start.isoformat(),end=end.isoformat(),available_after=(end+timedelta(days=1)).isoformat()),summary=summary,timeline=timeline,mode=latest.get('mode','history'),unmatched_transfers=sum(r['data']['section']=='withdrawal' and r['event_id'] not in linked for r in observations),downloader='手動下載；無自動登入'))
+        results.append(dict(combined_timeline=combined_timeline(timeline),market_positions=projected(db,aid,rows,on),approval_required=0,pending_reviews=pending,history_only=latest.get('mode','history')=='history',observation_count=len(observations),file_count=len({f['sha256'] for receipt in receipts for f in receipt['files']}),account_id=aid,label=next((r.get('alias','員工信託') for r in reversed(fs) if r['kind'] in ('account','account_update') and r.get('account_id')==aid),'員工信託'),last_import=created,last_transaction=last,verified_through=through,status=status,cadence=cadence,covered=merged,gaps=gaps,suggested=dict(start=start.isoformat(),end=end.isoformat(),available_after=(end+timedelta(days=1)).isoformat()),summary=summary,timeline=timeline,mode=latest.get('mode','history'),unmatched_transfers=sum(r['data']['section']=='withdrawal' and r['event_id'] not in linked for r in observations),downloader='手動下載；無自動登入'))
     return results

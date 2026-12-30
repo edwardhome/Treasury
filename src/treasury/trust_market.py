@@ -15,15 +15,18 @@ def mapping(db,on):
 def projected(db,aid,rows,on):
     instruments=mapping(db,on).get(aid,{})
     groups=defaultdict(lambda:dict(company=ZERO,self=ZERO))
+    costs=defaultdict(lambda:dict(company=ZERO,self=ZERO));withdrawn=defaultdict(lambda:ZERO)
     for r in rows:
         if r['section'] not in ('purchase','withdrawal'):continue
         value=Decimal(r['quantity']) if r['section']=='purchase' else -Decimal(r['sold'])-Decimal(r['withdrawn'])
-        groups[(r['symbol'],r['currency'])][r['fund']]+=value
+        key=(r['symbol'],r['currency']);groups[key][r['fund']]+=value
+        if r['section']=='purchase':costs[key][r['fund']]+=Decimal(r['amount'])
+        else:withdrawn[key]+=Decimal(r['sold'])+Decimal(r['withdrawn'])
     out=[]
     for (name,currency),funds in sorted(groups.items()):
         i=db.execute('SELECT symbol,currency,asset_class FROM instruments WHERE instrument_id=?',(instruments.get(name),)).fetchone()
         symbol=i['symbol'] if i and i['currency']==currency and i['asset_class']=='listed_stock' else None
-        out.append(dict(source_symbol=name,symbol=symbol,currency=currency,company_quantity=text(funds['company']),self_quantity=text(funds['self']),quantity=text(sum(funds.values(),ZERO)),balance_verified=False))
+        out.append(dict(source_symbol=name,symbol=symbol,currency=currency,company_quantity=text(funds['company']),self_quantity=text(funds['self']),quantity=text(sum(funds.values(),ZERO)),purchase_costs=dict(personal=text(costs[(name,currency)]['self']),account=text(sum(costs[(name,currency)].values(),ZERO))),transferred_or_sold_quantity=text(withdrawn[(name,currency)]),balance_verified=False))
     return out
 
 def requested_symbols(db,on):
