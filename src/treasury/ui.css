@@ -41,3 +41,12 @@
 .ctbc-review h3 { margin-top:0; }
 .ctbc-review li { margin-block:6px;line-height:1.5; }
 .history-callout { margin-block:24px; }
+
+/* Trust assets stay separate; neutral market values, Taiwan red gain / green loss. */
+.trust-market{border:1px solid var(--accent);border-left:5px solid var(--accent);background:linear-gradient(120deg,#202e44,var(--panel));padding:22px;margin-top:12px;box-shadow:0 8px 24px #0003}
+.trust-market .section-head h3{font-size:23px}.trust-market .badge{border-color:var(--accent);color:var(--text)}
+.trust-market .metric-grid{margin:20px 0;gap:20px}.trust-market .metric strong{font-size:clamp(25px,3vw,34px);color:var(--text)}
+.trust-market .metric small,.trust-market .metric-note,.trust-market>.context{color:#c3cddd}
+.trust-market .ctbc-next{background:var(--bg);border-left-color:var(--line);border-radius:8px;padding:16px}
+.trust-market .trust-impact{font-size:30px;font-weight:650;line-height:1.4;margin:8px 0}.trust-market .trust-impact small{font-size:13px}
+@media(max-width:599px){.trust-market{padding:16px}.trust-market .metric-grid{gap:16px}.trust-market .metric:last-child{grid-column:1/-1}.trust-market .trust-impact{font-size:28px}}
