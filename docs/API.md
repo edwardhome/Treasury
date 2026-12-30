@@ -88,3 +88,9 @@ FIN-03：`GET /v1/banks` 回傳目前歸屬範圍的銀行覆蓋資料。`accoun
 `GET /v1/portfolio` adds `report.analytics.asset_categories` with id, label, view, count, priced_subtotal (nullable) and unpriced_count. Holdings include asset_category; scoped asset lots include instrument market. Private category assignment configuration is never embedded.
 
 `report.analytics.observed_daily` contains day, as_of, price_day, stock_value (nullable), priced_assets (nullable), unpriced_count and quality=observed. These are actual saved market value observations, not official closes or investment performance. daily_pnl and total_value are null. Existing daily snapshots remain unchanged. Top-level observation_sync reports save status; deferred persistence does not invalidate a successful market query.
+
+### Liability navigation
+
+`report.analytics.liabilities` is a read-only projection of existing approved personal-finance debts, card journal balances and unmatched legacy pledge contracts. It contains `items`, five `categories` (card, mortgage, personal, pledge, other), per-currency `totals` and separate `card_observations`. Known principal/card balances are summed once per currency; missing amounts remain null. Unconfirmed card observations are never added to the total. Legacy placeholder rows are replaced by their detailed contract rather than counted twice. Existing source scope filtering is preserved.
+
+A contract may supply `liability_category`; otherwise card journal IDs, legacy pledge links and recognizable Chinese loan labels determine the display category. Unrecognized loans appear under other. This does not change any journal entries or liability calculations used by the existing overview. The liability sidebar links to the existing repayment timeline and maintenance page.

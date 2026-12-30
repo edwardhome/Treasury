@@ -92,6 +92,8 @@ def publish(db,paths,as_of=None,base_currency='TWD',owner=None,scope=None):
     apply_overview(paths,data)
     from .asset_categories import apply as apply_categories
     apply_categories(paths,data)
+    from .liabilities import apply as apply_liabilities
+    apply_liabilities(data)
     report_root=paths.output(paths.reports/('scope-'+hashlib.sha256(data['scope_id'].encode()).hexdigest()[:16]))
     report_root.mkdir(mode=0o700,parents=True,exist_ok=True)
     version=report_root/('v-'+uuid.uuid4().hex);version.mkdir(mode=0o700)

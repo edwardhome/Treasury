@@ -66,6 +66,10 @@ def schedule(rows,did,on,scenario=None):
     scenario=scenario or {};c=latest(rows,'debt_contract',did,on)
     if not c:raise LedgerError('fin_debt_required')
     p=current_principal(rows,did,on);result=dict(debt_id=did,label=c.get('label','負債'),currency=c['currency'],principal=text(p),maturity=c.get('maturity'),estimated_end=None,actual_end=None,status='未定',rows=[],assumptions=[],regular_payment=c.get('regular_payment'),scenario=scenario,remaining_interest=None)
+    from .liabilities import category
+    result['liability_category']=category(c)
+    rates=[r for r in rows if r['kind']=='debt_rate' and r['debt_id']==did and r['date']<=on and r.get('verified')]
+    result['rate']=rates[-1]['rate'] if rates else None
     close=latest(rows,'debt_close',did,on)
     if close:result.update(status='已結清',actual_end=close['date']);return result
     if p is None:return result

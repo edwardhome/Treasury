@@ -54,3 +54,7 @@
 .fin-table-scroll{max-width:100%;overflow-x:auto}.fin-renewal-scenario{min-height:44px;max-width:100%}.fin-renewal-scenario:focus-visible{outline:2px solid #93b9ff;outline-offset:3px}
 
 @media(max-width:767px){.asset-scope-tabs{display:flex;gap:6px;overflow-x:auto}.asset-scope-tabs a{flex:0 0 auto;padding:10px 14px}.asset-scope-tabs span{display:none}}
+
+/* Liability entry remains reachable in both desktop and mobile navigation. */
+.bottomnav .navigation{grid-template-columns:repeat(6,minmax(0,1fr))}.sidebar .navigation a[data-page="liabilities"]{margin-top:12px;border-top:1px solid var(--line);border-radius:0 0 8px 8px}.liability-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}.liability-cards{display:grid;gap:16px}.liability-cards article{min-width:0}.liability-cards .section-head{gap:12px;flex-wrap:wrap}@media(min-width:1000px){.liability-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.liability-tabs button[aria-pressed="true"]{background:var(--panel2);border-color:var(--accent);color:var(--accent)}

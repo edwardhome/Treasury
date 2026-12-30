@@ -174,7 +174,7 @@ def summary(db,report):
         # A confirmed principal snapshot does not imply zero accrued charges.
         closed=any(r['kind']=='debt_close' and r['debt_id']==c['debt_id'] for r in own_rows)
         if not closed:unknown+=1
-        fin_loans.append(dict(debt_id=c['debt_id'],label=c.get('label','貸款'),currency=c['currency'],principal=text(principal),rate=rates[-1]['rate'] if rates else None,rate_date=rates[-1]['date'] if rates else None,maturity=c.get('maturity')))
+        fin_loans.append(dict(owner_id=c['owner_id'],debt_id=c['debt_id'],label=c.get('label','貸款'),currency=c['currency'],principal=text(principal),rate=rates[-1]['rate'] if rates else None,rate_date=rates[-1]['date'] if rates else None,maturity=c.get('maturity')))
     observed=[g for owner in (report.get('analytics',{}).get('personal_finance') or {}).get('owners',[]) for g in owner.get('financing',[]) if g.get('observed_ratio') is not None]
     observed_ratio=observed[0]['observed_ratio'] if len(observed)==1 else None
     observed_at=observed[0]['observed_at'] if len(observed)==1 else None
