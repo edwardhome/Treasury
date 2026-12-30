@@ -39,7 +39,8 @@ def semantic(r):
 def normalized(r):
     r=dict(r);r['event_id']=ident(r['event_id']);r['owner_id']=ident(r['owner_id'])
     from .fin_refinance import KINDS as REFINANCE_KINDS
-    if r['kind'] not in KINDS | REFINANCE_KINDS:raise LedgerError('fin_kind_invalid')
+    from .bank import KINDS as BANK_KINDS
+    if r['kind'] not in KINDS | REFINANCE_KINDS | BANK_KINDS:raise LedgerError('fin_kind_invalid')
     r['date']=day(r['date']);r['bank_date']=day(r.get('bank_date',r['date']));r['period']=r.get('period',r['date'][:7]);day(r['period']+'-01')
     r['currency']=r.get('currency','TWD')
     if len(r['currency'])!=3 or not r['currency'].isalpha() or not r['currency'].isupper():raise LedgerError('fin_currency_invalid')
@@ -60,6 +61,8 @@ def compile_event(db,r):
     from .fin_refinance import KINDS as REFINANCE_KINDS, compile_record
     if kind in REFINANCE_KINDS:
         return compile_record(db,r)
+    from .bank import KINDS as BANK_KINDS,validate as validate_bank
+    if kind in BANK_KINDS:return validate_bank(db,r)
     if kind.startswith('ctbc_'):
         from .ctbc_import import validate_record
         return validate_record(db,r)
@@ -297,7 +300,7 @@ def _apply(db,records,batch):
                 if old['kind'].startswith(('trust_','ctbc_')):raise LedgerError('fin_trust_correction_requires_linked_review')
                 if old['currency']!=r['currency']:raise LedgerError('fin_correction_currency')
                 old_payload=json.loads(old['payload'])
-                dependent_keys=['related_event_id','receipt_id','payment_id','intent_id','candidate_id','approval_event_id','bank_flow_id']
+                dependent_keys=['related_event_id','receipt_id','payment_id','intent_id','candidate_id','approval_event_id','bank_flow_id','canonical_event_id','source_event_id']
                 if any(r['replaces'] in p.get('bank_flow_ids',[]) + p.get('canonical_event_ids',[]) for p in facts(db,r['owner_id'])):raise LedgerError('fin_correction_has_dependents')
                 if any(p.get(k)==r['replaces'] for p in facts(db,r['owner_id']) for k in dependent_keys):raise LedgerError('fin_correction_has_dependents')
                 for key in ('payroll_id','lot_id','debt_id','relationship_id'):

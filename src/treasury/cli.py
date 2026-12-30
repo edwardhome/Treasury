@@ -9,8 +9,10 @@ from . import model
 def parser():
     p=argparse.ArgumentParser(description='Treasury v0.3 個人自架多資產帳本')
     sub=p.add_subparsers(dest='command',required=True)
-    for name in ('init','doctor','record','correct','report','sync','reconcile','link-fill','backup','restore','migrate','attach','demo','serve','upgrade','analytics','email','finance','fin'):
+    for name in ('init','doctor','record','correct','report','sync','reconcile','link-fill','backup','restore','migrate','attach','demo','serve','upgrade','analytics','email','finance','fin','bank'):
         c=sub.add_parser(name);c.add_argument('--data-dir')
+        if name=='bank':
+            c.add_argument('action',choices=('preview','stage','coverage','poll'));c.add_argument('--file',type=Path);c.add_argument('--owner');c.add_argument('--account');c.add_argument('--institution',default='待確認');c.add_argument('--source-id');c.add_argument('--sender',action='append');c.add_argument('--forwarder',action='append');c.add_argument('--config-dir',type=Path);c.add_argument('--reviewed',action='store_true');c.add_argument('--resolutions',type=Path)
         if name=='fin':
             c.add_argument('action',choices=('upgrade','prepare','approve','summary','restore','candidates','history','ctbc-preview','ctbc-prepare'))
             c.add_argument('--files',nargs='+',type=Path);c.add_argument('--envelopes',type=Path);c.add_argument('--account');c.add_argument('--source-id',default='ctbc-employee-trust');c.add_argument('--query-start');c.add_argument('--query-end');c.add_argument('--mode',choices=('history','after_cutover'),default='history');c.add_argument('--cutover');c.add_argument('--mapping',type=Path)
@@ -71,6 +73,9 @@ def main(argv=None):
             finally:db.close()
             emit({'synthetic_only':True,'temporary_root':str(root),'report':str(out)});return 0
         paths=Paths(args.data_dir)
+        if args.command=='bank':
+            from .bank_cli import dispatch
+            emit(dispatch(args,paths));return 0
         if args.command=='fin':
             from .fin_cli import dispatch
             emit(dispatch(args,paths));return 0

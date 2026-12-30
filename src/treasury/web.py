@@ -37,6 +37,17 @@ class ReportViewer:
         return render(data).encode('utf-8')
     def read_model(self,target):
         parsed=urlsplit(target);query=parse_qs(parsed.query)
+        if parsed.path=='/v1/banks':
+            if query:return 400,'application/json',b'{"error":"unexpected_query"}'
+            from .storage import connect
+            from .bank import coverage
+            from .bank_cli import previews,mailbox_status
+            from .model import today
+            db=connect(self.paths.db,readonly=True)
+            try:data=coverage(db,self.scope_id,today(),previews(self.paths))
+            finally:db.close()
+            if self.scope_id=='all':data['mailbox_status']=mailbox_status(self.paths)
+            return 200,'application/json',json.dumps(data,ensure_ascii=False).encode()
         if parsed.path=='/v1/history':
             if query:return 400,'application/json',b'{"error":"unexpected_query"}'
             return self.history_model()

@@ -74,3 +74,5 @@ v0.4 新增：
 事件與精確欄位契約見 [換約與應收款](FIN-REFINANCE.md)。
 
 已確認本金匯入後，`finance.confirmed_principal` 與 `fin_loans` 共用 FIN 本金錨點；明確 legacy_contract_id 對應的舊借款參考不再加總或列為未歸屬。`observed_maintenance_ratio/observed_maintenance_at` 保存券商觀測口徑。未核費息不假定為零，總負債及淨資產仍依完整性判定。
+
+FIN-03：`GET /v1/banks` 回傳目前歸屬範圍的銀行覆蓋資料。`accounts` 含最後交易日、已核餘額基準、月份與缺月、欄位可得性、原始摘要、分類及配對原因、對帳差額。不同幣別及帳戶分列；僅全帳本範圍帶專用信箱盤點狀態。私人預覽不代表入帳。`bank preview/stage/poll/coverage` 與核准方式見 [銀行資料覆蓋](BANK-COVERAGE.md)。沒有新增 HTTP 寫入端點。

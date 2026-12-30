@@ -116,7 +116,7 @@ def report(db,owner,on,scenario=None):
     from .ctbc_report import source_status
     ctbc=source_status(db,owner,on)
     from .fin_refinance import relationships,claims
-    return dict(financing=relationships(fs,on),receivables=claims(fs),ctbc_trust=ctbc,owner_id=owner,owner_label=db.execute('SELECT name FROM parties WHERE party_id=?',(owner,)).fetchone()[0],as_of=on,deposits=deposits,deposit_totals=totals,payroll=payroll,debts=schedules,debt_totals=debt_totals,debt_timeline=releases,trust=trusts,journal_balances={k:text(v) for k,v in balances.items()},source_status=[dict(source='manual-v1',status='可離線匯入',last_import=db.execute('SELECT max(created_at) FROM fin_events WHERE owner_id=?',(owner,)).fetchone()[0]),dict(source='銀行通知／薪資及其他信託格式',status='待去識別樣本，尚未啟用')],note='新建信託批次已透過既有投資帳本計價；本頁信託成本僅供核對，不可再加一次。缺來源時不宣稱全資產完整。')
+    return dict(financing=relationships(fs,on),receivables=claims(fs),ctbc_trust=ctbc,owner_id=owner,owner_label=db.execute('SELECT name FROM parties WHERE party_id=?',(owner,)).fetchone()[0],as_of=on,deposits=deposits,deposit_totals=totals,payroll=payroll,debts=schedules,debt_totals=debt_totals,debt_timeline=releases,trust=trusts,journal_balances={k:text(v) for k,v in balances.items()},source_status=[dict(source='manual-v1',status='可離線匯入',last_import=db.execute('SELECT max(created_at) FROM fin_events WHERE owner_id=?',(owner,)).fetchone()[0]),dict(source='銀行通知',status='可預覽與核准；實際欄位與缺件見銀行覆蓋頁'),dict(source='薪資及其他信託格式',status='待去識別樣本，尚未啟用')],note='新建信託批次已透過既有投資帳本計價；本頁信託成本僅供核對，不可再加一次。缺來源時不宣稱全資產完整。')
 
 def scoped(db,scope,on):
     if not exists(db):return None
