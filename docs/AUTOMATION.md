@@ -27,7 +27,7 @@
 
 獨立隨機密碼放 `~/.config/treasury/backup.key`，目錄 0700、檔案 0600。另在獨立裝置保管復原金鑰；遺失金鑰不能還原。需 Git、GnuPG、SSH。金鑰不寫入命令參數、日誌或 Git。
 
-每次使用 SQLite backup API 一致副本，收集附件清單、匯入證據與允許的私人設定，再以 GPG AES256 加密。私人暫存明文完成後清除。OAuth Token、券商憑證、備份金鑰不封裝。每份先隔離解密，驗證 SQLite、帳本投影及私人檔案摘要，再推送並核對 NAS commit。
+每次使用 SQLite backup API 一致副本，另以 backup API 保存歷史成交與人工核對資料庫，收集附件清單、匯入證據與允許的私人設定，再以 GPG AES256 加密。私人暫存明文完成後清除。OAuth Token、券商憑證、備份金鑰不封裝。每份先隔離解密，驗證 SQLite、帳本投影及私人檔案摘要，再推送並核對 NAS commit。
 
 NAS Git 僅包含 `snapshot.tar.gz.gpg` 與不含帳務的 `backup-info.json`。成功後本機保留七份自動密文，不刪既有手動備份；NAS Git 保留全部歷史。密文差異不易壓縮，容量隨每日完整備份增加，需定期查看容量。這不是防刪除保管；需要時另由 NAS 管理者安排快照或離線副本。
 
@@ -35,7 +35,7 @@ NAS Git 僅包含 `snapshot.tar.gz.gpg` 與不含帳務的 `backup-info.json`。
 python3 scripts/backup_treasury.py --verify-remote
 ```
 
-上述命令重新 clone NAS 最新備份，解密並隔離還原驗證，不覆蓋正式庫。災難復原時先在私人目錄 clone NAS，再以 `gpg --output bundle.tar.gz --decrypt snapshot.tar.gz.gpg` 透過互動提示輸入金鑰；安全解開後依 [還原流程](RECOVERY.md) 將 `bundle` 還原到全新目錄，`imports`、`config` 另複製回私人位置並保持權限。重建 OAuth／券商憑證、核對報表後才切換正式資料，禁止直接覆蓋仍有新交易的帳本。
+上述命令重新 clone NAS 最新備份，解密並隔離還原驗證，不覆蓋正式庫。災難復原時先在私人目錄 clone NAS，再以 `gpg --output bundle.tar.gz --decrypt snapshot.tar.gz.gpg` 透過互動提示輸入金鑰；安全解開後依 [還原流程](RECOVERY.md) 將 `bundle` 還原到全新目錄，`auxiliary/history`、`auxiliary/reviews` 分別複製回資料目錄的 `history`、`reviews`；`imports`、`config` 另複製回私人位置並保持權限。重建 OAuth／券商憑證、核對報表後才切換正式資料，禁止直接覆蓋仍有新交易的帳本。
 
 ## 每日與分鐘口徑
 

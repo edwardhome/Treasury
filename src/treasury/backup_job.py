@@ -1,10 +1,10 @@
 """Private, encrypted SQLite backup to a dedicated NAS Git repository."""
-import hashlib,json,os,shutil,subprocess,tarfile,tempfile
+import hashlib,json,os,shutil,subprocess,tarfile,tempfile,sqlite3
 from datetime import datetime,timezone
 from pathlib import Path
 from .paths import Paths,check_path
 from .storage import connect
-from .recovery import backup,restore
+from .recovery import backup,restore,backup_database
 from .sync_core import FileLock,LedgerError
 
 def run(args,cwd=None):
@@ -39,7 +39,12 @@ def verify(archive,key,root):
         for name,sha in metadata.items():
             p=tree/name
             if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=sha:raise LedgerError('backup_private_file_mismatch')
-        return dict(integrity=result['integrity'],projection_identical=result['projection_identical'],private_files=len(metadata))
+            if name.startswith('auxiliary/'):
+                aux=sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)
+                try:
+                    if aux.execute('PRAGMA integrity_check').fetchone()[0]!='ok' or aux.execute('PRAGMA foreign_key_check').fetchall():raise LedgerError('backup_auxiliary_integrity')
+                finally:aux.close()
+        return dict(integrity=result['integrity'],projection_identical=result['projection_identical'],private_files=len(metadata),auxiliary_databases=sum(n.startswith('auxiliary/') for n in metadata))
 
 def create(paths,key):
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ');target=paths.backups/('auto-'+stamp+'.tar.gz.gpg')
@@ -57,6 +62,14 @@ def create(paths,key):
                 dest=tree/name;dest.parent.mkdir(parents=True,exist_ok=True,mode=0o700);shutil.copyfile(src,dest);dest.chmod(0o600);private[name]=hashlib.sha256(dest.read_bytes()).hexdigest()
             for src in paths.imports.rglob('*'):
                 if src.is_file():copy_file(src,'imports/'+src.relative_to(paths.imports).as_posix())
+            for relative in ('history/history.sqlite3','reviews/reviews.sqlite3'):
+                src=paths.data/relative
+                if src.exists():
+                    check_path(src,False);dest=tree/'auxiliary'/relative;dest.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+                    aux=sqlite3.connect(src.as_uri()+'?mode=ro',uri=True)
+                    try:backup_database(aux,dest)
+                    finally:aux.close()
+                    private['auxiliary/'+relative]=hashlib.sha256(dest.read_bytes()).hexdigest()
             for name in ('asset-categories.json','card-email.json','gmail/email-settings.json'):
                 src=paths.config/name
                 if src.exists():copy_file(src,'config/'+name)
