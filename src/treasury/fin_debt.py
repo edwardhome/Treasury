@@ -70,7 +70,7 @@ def schedule(rows,did,on,scenario=None):
         paid_day=max((x['date'] for x in payment_rows),default=None)
         closing=current_principal(rows,did,paid_day) if paid_day else None
         opening=closing+paid['principal'] if closing is not None else None
-        result['rows'].append(dict(paid={k:text(v) for k,v in paid.items()},payments=payment_rows,date=d['due_date'],installment=d.get('installment'),principal=d['principal'],interest=d['interest'],fees=d['fees'],payment=d['total'],remaining_due=text(total),closing=text(closing),opening=text(opening),source='bank',status='已付' if total==0 else '逾期' if d.get('delinquency_evidence') else '待確認',evidence=d['event_id']))
+        result['rows'].append(dict(actual=bool(payment_rows),paid={k:text(v) for k,v in paid.items()},payments=payment_rows,date=d['due_date'],installment=d.get('installment'),principal=d['principal'],interest=d['interest'],fees=d['fees'],payment=d['total'],remaining_due=text(total),closing=text(closing),opening=text(opening),source='bank',status='已付' if total==0 else '逾期' if d.get('delinquency_evidence') else '待確認',evidence=d['event_id']))
     if c['method']=='custom':
         remaining=p;interest_total=ZERO
         for d in sorted((x for x in due if x['due_date']>on),key=lambda x:x['due_date']):
@@ -133,7 +133,8 @@ def schedule(rows,did,on,scenario=None):
         known=next((x for x in due if x['due_date']==d.isoformat()),None)
         source='model';fees=ZERO
         if known and not (pp or scenario.get('rate_delta') or (prepaid and pre_mode=='reduce')):
-            interest=money(known['interest']);principal=min(p,money(known['principal']));fees=money(known['fees']);source='bank'
+            outstanding=due_remaining(rows,known,on)
+            interest=outstanding['interest'];principal=min(p,outstanding['principal']);fees=outstanding['fees'];source='bank'
         elif method=='annuity':
             if regular is None:regular=annuity(p,rate,count-idx)
             principal=min(p,max(regular-interest,ZERO))
@@ -144,7 +145,9 @@ def schedule(rows,did,on,scenario=None):
             result['assumptions'].append('自訂表缺少後續期別');break
         if idx==count-1 and source=='model':principal=p
         p=max(ZERO,p-principal);fee=money(scenario.get('prepayment_fee','0')) if pp else ZERO;fees+=fee
-        result['rows'].append(dict(date=d.isoformat(),installment=start_n+idx,opening=text(opening),principal=text(principal+pp),interest=text(interest),fees=text(fees),payment=text(principal+pp+interest+fees),closing=text(p),source=source,status='銀行應繳' if source=='bank' else '預估',remaining_due=None,evidence=known['event_id'] if source=='bank' else None,prepayment=text(pp)))
+        paid_rows=[dict(date=payment_date(rows,payment),**a) for payment in rows if payment['kind'] in ('debt_payment','debt_allocate') and payment_date(rows,payment)<=on for a in payment['allocations'] if known and a['due_id']==known['due_id']]
+        actual_paid={k:text(sum((money(a[k]) for a in paid_rows),ZERO)) for k in ('principal','interest','fees')} if paid_rows else None
+        result['rows'].append(dict(actual=False,paid=actual_paid,payments=paid_rows,date=d.isoformat(),installment=start_n+idx,opening=text(opening),principal=text(principal+pp),interest=text(interest),fees=text(fees),payment=text(principal+pp+interest+fees),closing=text(p),source=source,status=('部分已付，餘額應繳' if paid_rows else '銀行應繳') if source=='bank' else '預估',remaining_due=text(sum(due_remaining(rows,known,on).values(),ZERO)) if known else None,evidence=known['event_id'] if source=='bank' else None,prepayment=text(pp)))
         interest_total+=interest;prev=d
         if p==0:result.update(estimated_end=d.isoformat(),status='預計可結清',remaining_interest=text(interest_total));break
     result['regular_payment']=text(regular) if method=='annuity' else c.get('regular_payment')

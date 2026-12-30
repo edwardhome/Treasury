@@ -266,3 +266,8 @@ class FINTests(unittest.TestCase):
         self.post(self.r('net_salary_reclass',related_event_id=old['event_id'],amount='84000'))
         p,_,_=self.payroll_rows();self.post(p,self.r('salary_match',payroll_id='pay',receipt_id=old['event_id'],employer='employer',amount='84000'))
         b=self.view()['journal_balances'];self.assertEqual(b['TWD:deposit'],'84000');self.assertEqual(b['TWD:salary_income'],'-100000');self.assertEqual(b['TWD:unidentified_inflow'],'0')
+    def test_F06_advance_partial_payment_not_projected_again(self):
+        self.loan();self.post(self.due())
+        self.post(self.r('debt_payment',account_id='bank',debt_id='loan',date='2030-01-20',amount='1200',allocations=[dict(due_id='due-55',principal='1025',interest='175',fees='0')]))
+        s=self.view('2030-01-25')['debts'][0];first=s['rows'][0]
+        self.assertEqual(s['principal'],'68975');self.assertEqual(first['principal'],'1200');self.assertEqual(first['interest'],'0');self.assertEqual(first['payment'],'1200');self.assertEqual(first['remaining_due'],'1200');self.assertEqual(first['paid']['principal'],'1025');self.assertFalse(first['actual'])
