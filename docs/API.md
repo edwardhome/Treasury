@@ -94,3 +94,12 @@ FIN-03：`GET /v1/banks` 回傳目前歸屬範圍的銀行覆蓋資料。`accoun
 `report.analytics.liabilities` is a read-only projection of existing approved personal-finance debts, card journal balances and unmatched legacy pledge contracts. It contains `items`, five `categories` (card, mortgage, personal, pledge, other), per-currency `totals` and separate `card_observations`. Known principal/card balances are summed once per currency; missing amounts remain null. Unconfirmed card observations are never added to the total. Legacy placeholder rows are replaced by their detailed contract rather than counted twice. Existing source scope filtering is preserved.
 
 A contract may supply `liability_category`; otherwise card journal IDs, legacy pledge links and recognizable Chinese loan labels determine the display category. Unrecognized loans appear under other. This does not change any journal entries or liability calculations used by the existing overview. The liability sidebar links to the existing repayment timeline and maintenance page.
+
+
+### 自動化與信用卡核對
+
+全帳本 `/v1/portfolio` 的 `report.analytics.automation` 提供 backup、daily、market、card-email 狀態，包含 status、checked_at 及工作特定的品質／連線／驗證結果。其他歸屬範圍不嵌入這些全帳本狀態。
+
+`report.analytics.card_email` 提供查詢時間、郵件／交易／待核數、auto_post 及最多一百筆核對摘要，包含卡末碼、日期、金額、幣別、類型及 reconciliation；不回傳原信、完整卡號或 OAuth。帳單、繳款郵件不寫第二次費用或銀行異動。
+
+既有 `/v1/live`、`/v1/intraday?date=YYYY-MM-DD` 供首頁盤中資產 K 線更新。缺少現金或前日基準時 daily_pnl/total_value 為 null，可切換 stock_value。行情連線正常不代表休市期間有新 K 線；資料缺口保留。

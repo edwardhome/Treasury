@@ -1,0 +1,12 @@
+[Unit]
+Description=Treasury read-only card email reconciliation
+After=network-online.target
+[Service]
+Type=oneshot
+UMask=0077
+Environment=PYTHONWARNINGS=ignore
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=%h/.local/lib/treasury/gmail-venv/bin/python %h/.local/opt/treasury/scripts/card_email_poll.py
+TimeoutStartSec=240
+NoNewPrivileges=true
+PrivateTmp=true

@@ -1,0 +1,10 @@
+[Unit]
+Description=Treasury card email checks
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30
+Persistent=true
+Unit=treasury-card-email.service
+[Install]
+WantedBy=timers.target

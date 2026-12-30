@@ -94,6 +94,8 @@ class ReportViewer:
                 apply_categories(self.paths,data['report'])
                 from .liabilities import apply as apply_liabilities
                 apply_liabilities(data['report'])
+                from .automation_status import apply as apply_status
+                apply_status(self.paths,data['report'])
             return 200,'application/json; charset=utf-8',json.dumps(data,ensure_ascii=False).encode()
         except (OSError,ValueError,KeyError,LedgerError):return 503,'application/json',b'{"error":"read_model_unavailable"}'
     def history_model(self):

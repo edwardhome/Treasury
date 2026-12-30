@@ -1,10 +1,8 @@
 [Unit]
-Description=Treasury close fallback (disabled template)
-
+Description=Treasury daily snapshot
 [Timer]
-OnCalendar=*-*-* 18:30:00 Asia/Taipei
-Persistent=false
+OnCalendar=*-*-* 18:45:00 Asia/Taipei
+Persistent=true
 Unit=treasury-close.service
-
 [Install]
 WantedBy=timers.target

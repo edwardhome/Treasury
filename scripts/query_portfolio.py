@@ -121,6 +121,11 @@ def main():
                 os.chdir(scratch)
                 with FubonQuotes(args.credentials_dir, allow_live=args.allow_live) as broker:
                     broker.start_quotes()
+                    from adapters.fubon_ticks import MarketTicks
+                    from treasury.market_capture import Recorder
+                    ticks=MarketTicks(broker._sdk.marketdata.websocket_client.stock)
+                    recorder=Recorder(paths)
+                    last_market_status=0;recorder_error=None
                     while True:
                         on = datetime.now(TW).date().isoformat()
                         db = connect(paths.db, readonly=True)
@@ -130,6 +135,8 @@ def main():
                             symbols = market_symbols(book) | requested_symbols(db,on)
                         finally:
                             db.close()
+                        try:ticks.subscribe(symbols)
+                        except BrokerError:pass
                         data = broker.snapshot(pause=lambda: time.sleep(.25), symbols=symbols)
                         data['next_check_seconds'] = interval(datetime.now(TW))
                         try:
@@ -171,7 +178,24 @@ def main():
                             print(json.dumps({'status': 'ok', 'holdings': len(data['holdings']),
                                               'unpriced': data['unpriced_count']}))
                             return 0
-                        time.sleep(data['next_check_seconds'])
+                        try:recorder.refresh(portfolio);recorder_error=None
+                        except LedgerError as exc:recorder_error=exc.category
+                        deadline=time.monotonic()+data['next_check_seconds']
+                        while time.monotonic()<deadline:
+                            try:
+                                ticks.keepalive()
+                                recorder.pump(ticks.drain(),ticks.healthy())
+                                capture_status={'status':'error' if recorder_error else 'ok' if ticks.healthy() else 'connecting','reason':recorder_error,'session':'regular' if '09:00'<=datetime.now(TW).strftime('%H:%M')<='13:30' else 'closed','checked_at':datetime.now(TW).isoformat(),'connected':ticks.healthy(),'subscribed':len(ticks.confirmed),'requested':len(ticks.symbols),'overflow':ticks.overflow}
+                            except Exception:
+                                capture_status={'status':'error','reason':'minute_capture_unavailable','checked_at':datetime.now(TW).isoformat()}
+                            if time.monotonic()-last_market_status>=15:
+                                status_file=paths.state/'market-status.json'
+                                status_temp=status_file.with_suffix('.tmp');status_temp.write_text(json.dumps(capture_status));status_temp.chmod(0o600);os.replace(status_temp,status_file);last_market_status=time.monotonic()
+                            if not ticks.healthy():
+                                try:ticks.subscribe(symbols)
+                                except BrokerError:pass
+                            if interval(datetime.now(TW))<data['next_check_seconds']:break
+                            time.sleep(1)
             except Exception as exc:
                 category = exc.category if isinstance(exc, BrokerError) else 'query_unavailable'
                 publish_failure(paths, category)
@@ -179,6 +203,8 @@ def main():
                 if not args.watch:
                     return 1
             finally:
+                if 'ticks' in locals():ticks.close()
+                if 'recorder' in locals():recorder.close()
                 os.chdir(previous)
                 shutil.rmtree(scratch, ignore_errors=True)
             time.sleep(60)

@@ -1,11 +1,12 @@
 [Unit]
-Description=Treasury local close (shares the single-writer lock)
-
+Description=Treasury daily snapshot with explicit data completeness
+After=treasury-quotes.service
 [Service]
 Type=oneshot
 UMask=0077
 WorkingDirectory=%h/.local/opt/treasury
-ExecStart=/usr/bin/python3 %h/.local/opt/treasury/treasury analytics close --scope all
+ExecStart=%h/.local/opt/treasury/.venv/bin/python %h/.local/opt/treasury/scripts/close_treasury.py
+TimeoutStartSec=240
 NoNewPrivileges=true
 PrivateTmp=true
 RestrictAddressFamilies=AF_UNIX

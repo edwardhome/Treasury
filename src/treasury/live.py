@@ -100,16 +100,20 @@ class PortfolioEngine:
             if kind!='quote':
                 saved=self.state;self.state=copy.deepcopy(self.baseline);self._apply(e);self.baseline=copy.deepcopy(self.state);self.state=saved;self._apply(e);self.state['segment_start']=None;self.baseline['segment_start']=None;self.revision+=1
             return False
-        self.buffer.append(e);self.buffer.sort(key=lambda r:(r['exchange_at'],r['event_id']))
-        self.state=copy.deepcopy(self.baseline)
-        affected={minute_key(x['exchange_at'],x.get('session','regular')) for x in self.buffer}
-        for key in list(self.bars):
-            if key[1] in affected:del self.bars[key]
-        self.pnl_high=None;self.pnl_low=None
-        for key,b in self.bars.items():
-            if key[2]=='daily_pnl' and b['high'] is not None:
-                high=Decimal(b['high']);low=Decimal(b['low']);self.pnl_high=high if self.pnl_high is None else max(high,self.pnl_high);self.pnl_low=low if self.pnl_low is None else min(low,self.pnl_low)
-        for item in self.buffer:self._observe(item,self._apply(item))
+        ordered=kind=='quote' and (not self.buffer or (e['exchange_at'],e['event_id'])>=(self.buffer[-1]['exchange_at'],self.buffer[-1]['event_id'])) and (not self.latest or e['exchange_at']>=self.latest)
+        if ordered:
+            self.buffer.append(e);affected={minute};self._observe(e,self._apply(e))
+        else:
+            self.buffer.append(e);self.buffer.sort(key=lambda r:(r['exchange_at'],r['event_id']))
+            self.state=copy.deepcopy(self.baseline)
+            affected={minute_key(x['exchange_at'],x.get('session','regular')) for x in self.buffer}
+            for key in list(self.bars):
+                if key[1] in affected:del self.bars[key]
+            self.pnl_high=None;self.pnl_low=None
+            for key,b in self.bars.items():
+                if key[2]=='daily_pnl' and b['high'] is not None:
+                    high=Decimal(b['high']);low=Decimal(b['low']);self.pnl_high=high if self.pnl_high is None else max(high,self.pnl_high);self.pnl_low=low if self.pnl_low is None else min(low,self.pnl_low)
+            for item in self.buffer:self._observe(item,self._apply(item))
         if self.last_advance:
             with self.db:
                 for (session,m,series),bar in self.bars.items():

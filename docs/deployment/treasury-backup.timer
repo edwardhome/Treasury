@@ -1,0 +1,9 @@
+[Unit]
+Description=Treasury daily encrypted backup
+[Timer]
+OnCalendar=*-*-* 20:00:00 Asia/Taipei
+Persistent=true
+RandomizedDelaySec=120
+Unit=treasury-backup.service
+[Install]
+WantedBy=timers.target

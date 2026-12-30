@@ -1,0 +1,11 @@
+[Unit]
+Description=Treasury encrypted NAS Git backup and isolated restore verification
+After=network-online.target
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=%h/.local/opt/treasury/.venv/bin/python %h/.local/opt/treasury/scripts/backup_treasury.py
+TimeoutStartSec=900
+NoNewPrivileges=true
+PrivateTmp=true
