@@ -37,6 +37,9 @@ class ReportViewer:
         return render(data).encode('utf-8')
     def read_model(self,target):
         parsed=urlsplit(target);query=parse_qs(parsed.query)
+        if parsed.path=='/v1/history':
+            if query:return 400,'application/json',b'{"error":"unexpected_query"}'
+            return self.history_model()
         if parsed.path in ('/v1/broker','/v1/portfolio'):
             if self.scope_id!='all':return 404,'application/json',b'{"error":"not_available_for_scope"}'
             key='broker' if parsed.path=='/v1/broker' else 'portfolio'
@@ -68,6 +71,27 @@ class ReportViewer:
             if data.get('scope')!=self.scope_id:raise LedgerError('read_model_scope')
             return 200,'application/json; charset=utf-8',json.dumps(data,ensure_ascii=False).encode()
         except (OSError,ValueError,KeyError,LedgerError):return 503,'application/json',b'{"error":"read_model_unavailable"}'
+    def history_model(self):
+        if self.scope_id!='all':return 404,'application/json',b'{"error":"not_available_for_scope"}'
+        from .storage import connect
+        from .trade_history import report_history,mark_broker
+        from .model import today
+        import sqlite3
+        try:
+            check_path(self.paths.db,False)
+            db=connect(self.paths.db,readonly=True)
+            try:data=report_history(db,dict(scope_id='all',as_of=today()))
+            finally:db.close()
+            root=self.paths.reports/('live-'+hashlib.sha256(self.scope_id.encode()).hexdigest()[:16])
+            file=root/'broker.json'
+            if file.exists():
+                check_path(root,True);check_path(file,False)
+                if root.is_symlink() or file.is_symlink():raise LedgerError('read_model_symlink')
+                mark_broker(data,json.loads(file.read_text()))
+            data['scope']='all'
+            return 200,'application/json; charset=utf-8',json.dumps(data,ensure_ascii=False).encode()
+        except (OSError,ValueError,KeyError,sqlite3.Error,LedgerError):return 503,'application/json',b'{"error":"history_unavailable"}'
+
     def response(self,target,method='GET'):
         if method not in ('GET','HEAD'):return 405,'text/plain; charset=utf-8',b'Read only\n'
         path=urlsplit(target).path

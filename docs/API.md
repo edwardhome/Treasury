@@ -44,3 +44,9 @@ v0.4 新增：
 維護 POST/PUT 格式為 `version, kind, base_id, values, effective_date, note, request_id`；request_id 是 32 字元 UUID hex，kind 及 values 使用 GET 回傳的 schema。空白數值傳 null，布林值傳 JSON boolean。修改後必須重新預覽。409 表示來源或版本變動，需重新載入後核對；400 表示欄位不符合規則，輸入不應清空。已入帳候選禁止直接修改。保存成功但發布失敗時回 `saved:true, published:false`，不可誤認未儲存而再次新增。
 
 `GET /healthz` 現在回 `read_only:false, broker_read_only:true`，區分本機帳務維護與券商唯讀操作。獨立靜態 HTML 匯出本身仍不能寫帳。
+
+## 歷史成交時間軸
+
+`GET /v1/history`：僅 `all` 範圍，接受合法 Host，無查詢參數，不接受 POST／PUT。回傳 `rows`（去重逐筆成交）、`coverage`（區間／回補狀態）、`reconciliation`（成交淨股數／帳本／券商庫存）、`accounts`（內部帳戶別名及券商）、`position_writes:0`。
+
+此端點只讀本機 SQLite 與券商快照，不發出券商查詢。原有 `/v1/portfolio`、`/v1/broker` 仍只讀發布檔案。成交 `amount` 是價金，`total` 是已知實付／實收總價；缺費稅或淨額則 `total:null`。`status:conflict`／`unsupported_type` 的紀錄不列入現股成交淨股數核對。其他歸屬範圍回 404，避免跨範圍洩漏。

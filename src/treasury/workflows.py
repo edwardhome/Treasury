@@ -92,6 +92,8 @@ def enrich(db,data):
     from .dca import analysis
     data['analytics']['finance']=summary(db,data)
     data['analytics']['dca']=analysis(db,data)
+    from .trade_history import report_history
+    data['analytics']['trade_history']=report_history(db,data)
     from .finance import exists
     data['analytics']['sources']=[dict(r) for r in db.execute('SELECT source_id,checked_at,status FROM source_health')] if exists(db) and scope=='all' else []
     return data

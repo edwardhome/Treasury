@@ -300,6 +300,24 @@ class FubonBroker:
             })
         return normalized
 
+    def history_evidence(self, start, end):
+        """Read all supported account trade types for archival evidence, never booking."""
+        self._ready()
+        if (type(start) is not date or type(end) is not date or not start <= end <= datetime.now(TW).date()
+                or (end-start).days >= 30):raise BrokerError('history_window_invalid')
+        result=[]
+        for row in _data(_call(self._sdk.stock.filled_history,self._account,start.strftime('%Y%m%d'),end.strftime('%Y%m%d'))):
+            self._owned(row)
+            on=_day(_get(row,'date'))
+            if not start.isoformat()<=on<=end.isoformat():raise BrokerError('history_out_of_range')
+            side={'Buy':'B','Sell':'S'}.get(_enum(_get(row,'buy_sell')))
+            if side is None:raise BrokerError('response_side')
+            result.append(dict(day=on,symbol=_symbol(_get(row,'stock_no')),side=side,
+                order_no=_identifier(_get(row,'order_no')),filled_no=_identifier(_get(row,'filled_no')),
+                shares=_number(_get(row,'filled_qty'),positive=True,integer=True),price=_number(_get(row,'filled_price'),positive=True),
+                order_type=_enum(_get(row,'order_type')),fee=None,tax=None,net=None,source='fubon_sdk'))
+        return result
+
     def holdings(self):
         self._ready()
         rows = _data(_call(self._sdk.accounting.inventories, self._account))

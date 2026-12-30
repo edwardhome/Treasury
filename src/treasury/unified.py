@@ -72,6 +72,8 @@ def build_unified(db, market, on):
     report['warnings'] = extra_warnings + [{'lot_id': a['lot_id'], 'instrument': a['name'], 'reason': reason}
                           for a in report['assets'] for reason in a['warnings']]
     report = enrich(db, report)
+    from .trade_history import mark_broker
+    mark_broker(report['analytics'].get('trade_history'),market)
     groups = report['analytics']['holdings']
     all_groups = groups + [g for rows in report['analytics']['holdings_by_account'].values() for g in rows]
     for group in all_groups:

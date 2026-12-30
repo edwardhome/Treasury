@@ -76,3 +76,7 @@ flowchart TD
 - 檢查使用 `PRAGMA integrity_check`、`PRAGMA foreign_key_check` 與 `PRAGMA user_version`；先在隔離還原副本執行。
 - 讀取資料庫使用唯讀連線。不要手動 `UPDATE`／`DELETE` 正式事件、郵件候選或已產生快照。
 - 前端每次財務保存前建立 `backups/before-web-maintenance-*.sqlite3`。人工核對庫為追加歷史，可在表單重新採用舊值產生新版本，不刪除審計歷史。
+
+## 歷史成交證據庫
+
+`history/history.sqlite3` 是版本 1 的私人 SQLite，與 schema 5 正式帳本分開。五張表保存帳戶身分對應、去重成交、衝突版本、查詢區間及執行狀態；不改持倉事件。歷史回補與日常富邦成交以穩定識別合併，玉山郵件保留自己的券商來源。詳見 [回補、時間軸與成本](HISTORY.md)。

@@ -675,3 +675,57 @@
 | note | TEXT |  | 是 |  |
 | created_at | TEXT |  | 是 |  |
 
+
+## 歷史成交庫 history/history.sqlite3
+
+版本 1；歷史成交只供證據與核對，不直接改正式持倉。
+
+### history_accounts
+
+| 欄位 | SQLite 型別 | 主鍵序位 | NOT NULL | 預設 |
+|---|---|---|---|---|
+| account_id | TEXT | 1 |  |  |
+| identity_hash | TEXT |  | 是 |  |
+
+### history_runs
+
+| 欄位 | SQLite 型別 | 主鍵序位 | NOT NULL | 預設 |
+|---|---|---|---|---|
+| account_id | TEXT | 1 |  |  |
+| start_day | TEXT |  | 是 |  |
+| end_day | TEXT |  | 是 |  |
+| status | TEXT |  | 是 |  |
+| updated_at | TEXT |  | 是 |  |
+
+### history_trades
+
+| 欄位 | SQLite 型別 | 主鍵序位 | NOT NULL | 預設 |
+|---|---|---|---|---|
+| trade_id | TEXT | 1 |  |  |
+| account_id | TEXT |  | 是 |  |
+| day | TEXT |  | 是 |  |
+| symbol | TEXT |  | 是 |  |
+| payload | TEXT |  | 是 |  |
+| recorded_at | TEXT |  | 是 |  |
+
+### history_variants
+
+| 欄位 | SQLite 型別 | 主鍵序位 | NOT NULL | 預設 |
+|---|---|---|---|---|
+| trade_id | TEXT | 1 | 是 |  |
+| sha256 | TEXT | 2 | 是 |  |
+| payload | TEXT |  | 是 |  |
+| recorded_at | TEXT |  | 是 |  |
+
+### history_windows
+
+| 欄位 | SQLite 型別 | 主鍵序位 | NOT NULL | 預設 |
+|---|---|---|---|---|
+| account_id | TEXT | 1 | 是 |  |
+| start_day | TEXT | 2 | 是 |  |
+| end_day | TEXT | 3 | 是 |  |
+| status | TEXT |  | 是 |  |
+| row_count | INTEGER |  | 是 |  |
+| error | TEXT |  |  |  |
+| checked_at | TEXT |  | 是 |  |
+
