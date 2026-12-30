@@ -127,5 +127,6 @@ def scoped(db,scope,on):
         base=report(db,owner,on)
         base['scenarios']={key:report(db,owner,on,case) for key,case in [('rate_up',{'rate_delta':'0.01'}),('rate_down',{'rate_delta':'-0.01'}),('prepay_shorten',{'prepayment_fraction':'0.1','prepayment_mode':'shorten'}),('prepay_reduce',{'prepayment_fraction':'0.1','prepayment_mode':'reduce'})]}
         results.append(base)
-    unassigned=db.execute("SELECT count(DISTINCT contract_id) FROM pledge_contracts WHERE scope='all'").fetchone()[0] if scope=='all' else 0
+    mapped={r.get('legacy_contract_id') for r in facts(db,on=on) if r['kind']=='debt_contract'}
+    unassigned=sum(r[0] not in mapped for r in db.execute("SELECT DISTINCT contract_id FROM pledge_contracts WHERE scope='all' AND effective_date<=?",(on,))) if scope=='all' else 0
     return dict(as_of=on,owners=results,unassigned_obligations=unassigned,source='approved_local_finance',version=1)

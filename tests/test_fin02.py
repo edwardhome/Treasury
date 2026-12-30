@@ -178,3 +178,23 @@ class FIN02Tests(unittest.TestCase):
         result=subprocess.run([sys.executable,str(root/'scripts/verify_fin02_restore.py'),'--source',str(self.paths.db)],env=env,capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertTrue(json.loads(result.stdout)['report_equal'])
+
+    def test_confirmed_snapshot_supersedes_approval_estimate(self):
+        self.financing()
+        self.post(self.r('debt_balance',debt_id='new',principal='105000',verified=True,date='2030-01-20'))
+        self.assertIsNone(self.view()['financing'][0]['estimated_principal'])
+        self.assertEqual(self.view()['deposits'][0]['balance'],'0')
+
+    def test_fin_debts_replace_mapped_legacy_in_home_without_double_count(self):
+        from treasury.finance import record,summary
+        from treasury.portfolio import build_report
+        from treasury.fin_report import scoped
+        record(self.db,dict(kind='pledge_contract',record_id='old-reference',contract_id='legacy-loan',effective_date='2030-01-01',principal='400',scope='all',verified=False),True)
+        self.post(self.r('debt_contract',debt_id='current-loan',legacy_contract_id='legacy-loan',method='unknown'),self.r('debt_balance',debt_id='current-loan',principal='350',verified=True))
+        data=build_report(self.db,'2030-01-31',scope='all');data['analytics']={'personal_finance':scoped(self.db,'all','2030-01-31')}
+        view=summary(self.db,data)
+        self.assertEqual(view['confirmed_principal'],'350');self.assertEqual(view['contracts'],[])
+        self.assertEqual(data['analytics']['personal_finance']['unassigned_obligations'],0)
+        self.assertIsNone(view['total_liabilities']);self.assertIsNone(view['net_assets'])
+        other=build_report(self.db,'2030-01-31',owner='other')
+        self.assertIsNone(summary(self.db,other)['confirmed_principal'])

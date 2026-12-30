@@ -72,3 +72,5 @@ v0.4 新增：
 - debt_timeline.releases 排除借新還舊的舊貸；未知新到期使整體清償日維持未定。
 
 事件與精確欄位契約見 [換約與應收款](FIN-REFINANCE.md)。
+
+已確認本金匯入後，`finance.confirmed_principal` 與 `fin_loans` 共用 FIN 本金錨點；明確 legacy_contract_id 對應的舊借款參考不再加總或列為未歸屬。`observed_maintenance_ratio/observed_maintenance_at` 保存券商觀測口徑。未核費息不假定為零，總負債及淨資產仍依完整性判定。

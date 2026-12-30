@@ -11,7 +11,7 @@ async (page) => {
   check('verified and estimated debt separate',content.includes('最後已核本金')&&content.includes('現況估計本金')&&content.includes('100,000')&&content.includes('105,000')&&content.includes('不可相加'));
   check('broker ratio and quote ratio separate',content.includes('203.50%')&&content.includes('214.29%')&&content.includes('01/09 13:00:00')&&content.includes('01/11 13:30:00'));
   await page.getByText('核准、換約與清償時間軸',{exact:true}).first().click();
-  check('original maturity distinct from settlement',await page.locator('#main').innerText().then(t=>t.includes('原合約到期（不代表結清）')&&t.includes('核准候選（未撥款）')));
+  check('original maturity distinct from settlement',await page.locator('#main').innerText().then(t=>t.includes('原合約到期（不代表結清）')&&t.includes('核准紀錄（非撥款證據）')));
   await page.getByLabel('到期處理情境').first().selectOption('rollover');
   check('rollover remains unconfirmed',await page.locator('#main').innerText().then(t=>t.includes('不假設續借成功')&&t.includes('待確認')));
   for(const width of [320,390,1440]){

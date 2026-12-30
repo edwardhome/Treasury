@@ -269,7 +269,8 @@ def relationships(rows, on):
             target = intents[-1]['new_debt_id']
             candidates = [r for r in approvals if r['debt_id'] == target]
             settled = any(r['kind'] == 'refinance_settlement' and r['intent_id'] == intents[-1]['event_id'] for r in related)
-            if candidates and not settled:
+            current_balance=any(r['kind']=='debt_balance' and r.get('debt_id')==target and r.get('verified') and candidates and r['date']>=candidates[-1]['date'] for r in related)
+            if candidates and not settled and not current_balance:
                 estimate = candidates[-1]['approved_principal']
         obs = [r for r in related if r['kind'] == 'maintenance_observation']
         collateral = [r for r in related if r['kind'] == 'collateral_observation']
@@ -281,7 +282,7 @@ def relationships(rows, on):
         dates = [r['date'] for r in rows if r['kind'] == 'debt_balance' and r.get('verified') and any(c['debt_id'] == r['debt_id'] for c in contracts)]
         dates += [r['bank_date'] for r in related if r['kind']=='refinance_settlement']
         timeline = [dict(date=r['date'],kind=r['kind'],debt_id=r.get('debt_id'),new_debt_id=r.get('new_debt_id')) for r in related]
-        for c in contracts:
+        for c in contracts+approvals:
             if c.get('maturity'):
                 timeline.append(dict(date=c['maturity'],kind='contract_maturity',debt_id=c['debt_id']))
         for i in intents:

@@ -131,7 +131,13 @@ def accrued(contract,rates,payments,on):
 def summary(db,report):
     if not exists(db):return None
     on=report['as_of'];scope=report['scope_id'];assets=report['assets'];contracts=latest(entries(db,'pledge_contracts',on,scope),'contract_id')
-    result=[];known=ZERO;unknown=0;annual=ZERO
+    from .fin_core import exists as fin_exists,facts
+    from .fin_debt import current_principal
+    fin_rows=facts(db,None if scope=='all' else scope,on) if fin_exists(db) and scope!='unassigned' else []
+    fin_contracts=[r for r in fin_rows if r['kind']=='debt_contract']
+    mapped={r.get('legacy_contract_id') for r in fin_contracts}
+    contracts=[r for r in contracts if r['contract_id'] not in mapped]
+    result=[];known=ZERO;unknown=0;annual=ZERO;principal_known=ZERO;fin_loans=[]
     for c in contracts:
         cid=c['contract_id'];payments=[p for p in entries(db,'loan_payments',on,scope) if p['contract_id']==cid]
         rates=[r for r in entries(db,'loan_interest_history',on,scope) if r['contract_id']==cid]
@@ -155,9 +161,23 @@ def summary(db,report):
         ratio=value*factor/denominator if collateral_known and factor is not None and denominator and c.get('verified') else None
         trigger=denominator*threshold/(sum((number(x['quantity']) for x in collateral),ZERO)*factor) if ratio is not None and threshold and factor and len({x['symbol'] for x in collateral})==1 else None
         verified=c.get('verified') and outstanding is not None and payable is not None
+        if c.get('verified') and outstanding is not None:principal_known+=outstanding
         if verified:known+=outstanding+payable
         else:unknown+=1
         result.append(dict(contract_id=cid,label=c.get('label','質押借款'),verified=bool(c.get('verified')),outstanding=text(outstanding),interest_accrued=text(interest),interest_paid=text(paid) if c.get('history_complete') else None,interest_payable=text(payable),collateral_value=text(value) if collateral_known else None,maintenance_ratio=text(ratio),trigger_price=text(trigger),collateral=collateral,rates=rates,maturity=c.get('maturity'),days_to_maturity=(date.fromisoformat(c['maturity'])-date.fromisoformat(on)).days if c.get('maturity') else None,scenarios=[dict(drop=str(p),collateral_value=text(value*(1-Decimal(p))),maintenance_ratio=text(ratio*(1-Decimal(p))) if ratio is not None else None) for p in ('0.1','0.2','0.3')] if collateral_known else []))
+    for c in fin_contracts:
+        own_rows=[r for r in fin_rows if r['owner_id']==c['owner_id']]
+        principal=current_principal(own_rows,c['debt_id'],on)
+        rates=[r for r in own_rows if r['kind']=='debt_rate' and r['debt_id']==c['debt_id'] and r.get('verified')]
+        if c['currency']==report['base_currency'] and principal is not None:
+            principal_known+=principal;known+=principal
+        # A confirmed principal snapshot does not imply zero accrued charges.
+        closed=any(r['kind']=='debt_close' and r['debt_id']==c['debt_id'] for r in own_rows)
+        if not closed:unknown+=1
+        fin_loans.append(dict(debt_id=c['debt_id'],label=c.get('label','貸款'),currency=c['currency'],principal=text(principal),rate=rates[-1]['rate'] if rates else None,rate_date=rates[-1]['date'] if rates else None,maturity=c.get('maturity')))
+    observed=[g for owner in (report.get('analytics',{}).get('personal_finance') or {}).get('owners',[]) for g in owner.get('financing',[]) if g.get('observed_ratio') is not None]
+    observed_ratio=observed[0]['observed_ratio'] if len(observed)==1 else None
+    observed_at=observed[0]['observed_at'] if len(observed)==1 else None
     claims=[];claim_value=ZERO;claim_missing=0;received=ZERO
     for c in latest(entries(db,'receivables',on,scope),'claim_id'):
         payments=[p for p in entries(db,'receivable_payments',on,scope) if p['claim_id']==c['claim_id']]
@@ -175,4 +195,4 @@ def summary(db,report):
     u=report.get('analytics',{}).get('unified',{});base=number(u.get('total_value'),True)
     if base is None and settings.get('assets_complete') and not report['totals']['excluded_asset_count']:base=number(report['totals']['priced_assets'])
     total=base+claim_value if base is not None and not claim_missing else None
-    return dict(as_of=on,total_assets=text(total),priced_assets=text(number(report['totals']['priced_assets'])+claim_value),total_liabilities=liabilities,confirmed_liabilities=text(known),unverified_contracts=unknown,net_assets=text(total-number(liabilities)) if total is not None and liabilities is not None else None,liquidatable_assets=None if u.get('missing_symbols') else report['totals']['liquidatable_value'],annual_funding_cost=text(annual) if settings.get('funding_cost_complete') else None,receivable_annual_received=text(received),contracts=result,receivables=claims,liabilities_complete=bool(settings.get('liabilities_complete')))
+    return dict(fin_loans=fin_loans,confirmed_principal=text(principal_known) if fin_contracts else None,observed_maintenance_ratio=observed_ratio,observed_maintenance_at=observed_at,as_of=on,total_assets=text(total),priced_assets=text(number(report['totals']['priced_assets'])+claim_value),total_liabilities=liabilities,confirmed_liabilities=text(known),unverified_contracts=unknown,net_assets=text(total-number(liabilities)) if total is not None and liabilities is not None else None,liquidatable_assets=None if u.get('missing_symbols') else report['totals']['liquidatable_value'],annual_funding_cost=text(annual) if settings.get('funding_cost_complete') else None,receivable_annual_received=text(received),contracts=result,receivables=claims,liabilities_complete=bool(settings.get('liabilities_complete')))
