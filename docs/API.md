@@ -122,3 +122,11 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 交割報表提供 `as_of`、`bank_verification_count`，群組提供 `bank_verification_due`。交割日期已過且尚有未核銷額時顯示「交割日已過，銀行入帳待核」，不因日期或目前查詢不再回傳該筆就增加存款或清除應收。`settlement_sync.returned_amount_rows` 是本輪有金額的回傳列數；最近 API 查詢時間與個別金額佐證時間分開呈現。
 
 金融郵件增量同步設定、帳戶對應與三階段核對欄位，見 [BANK-SYNC](BANK-SYNC.md)。所有金融證據操作仍須既有編輯授權，不自動入帳。
+
+### 行情日期與電支顯示範圍
+
+`analytics.unified.price_day` 是持有標的最新已取得的交易日；休市或跨午夜不產生「資料待補」。個別標的落後此日期時放在 `market_notices`（symbol、price_day、reason），且不同交易日的漲跌不混算。真正缺價、缺成本、歸屬或批次待核仍保留原警示。沒有待補項目時首頁隱藏待補按鈕。
+
+私人 `imports/balance-preview.json` 可設 `include_emoney: false`，將 product=emoney 排除銀行明細、快照總額與待核計數；原始 observations 保留不刪除。預設維持既有包含電支行為。銀行存款、候選與點數的既有分類規則不變，缺少銀行餘額仍不補零。此設定只影響快照呈現，不修改正式帳務與績效。
+
+股票列表僅顯示持有股數及已記錄受限股數，不顯示帳本推算的「可用股數」。受限數量不是券商即時可委託量，也不能反推出已借出股數。

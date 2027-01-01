@@ -125,3 +125,22 @@ class OverviewBalanceTests(unittest.TestCase):
         from treasury.balance_observations import apply_overview
         r=self.setup_preview();r['analytics']['finance']['total_assets']='2000';apply_overview(self.paths,r);self.assertEqual(r['analytics']['finance']['total_assets'],'2000');self.assertNotIn('display_total_assets',r['analytics']['finance'])
         r=self.setup_preview();r['analytics']['unified']['available_cash']='120.75';apply_overview(self.paths,r);self.assertNotIn('display_total_assets',r['analytics']['finance'])
+
+    def test_wallet_opt_out_preserves_sources_and_bank_only_total(self):
+        import json
+        from treasury.balance_observations import apply_overview,load_preview
+        for missing_wallet in (False,True):
+            r=self.setup_preview()
+            path=self.paths.imports/'balance-preview.json'
+            raw=json.loads(path.read_text());raw['include_emoney']=False
+            if missing_wallet:raw['observations'][1]['amount']=None
+            path.write_text(json.dumps(raw));before=path.read_bytes()
+            for _ in range(2):apply_overview(self.paths,r)
+            a=r['analytics'];p=load_preview(self.paths,'self')
+            self.assertEqual(a['finance']['display_total_assets'],'1171.00')
+            self.assertFalse(p['include_emoney'])
+            self.assertFalse(any(row['product']=='emoney' for row in p['rows']))
+            self.assertEqual(p['pending'],3)
+            self.assertEqual(p['scenarios']['all_candidates'],'180.25')
+            self.assertEqual(path.read_bytes(),before)
+            self.assertNotIn('電支',a['finance']['display_total_note'])

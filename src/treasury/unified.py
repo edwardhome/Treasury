@@ -52,8 +52,7 @@ def build_unified(db, market, on):
                     'price': text(price), 'currency': 'TWD', 'method': 'market',
                     'verification': 'verified', 'comparable': True, 'adopted': True,
                     'share_class': asset['share_class'], 'source': quote['source']}]
-                if quote['price_day'] != on:
-                    asset['warnings'].append('行情截至 '+quote['price_day'])
+                # Session dates are quote context, not requests for manual data.
         if asset['asset_class'] == 'listed_stock' and qty > 0:
             quote = quotes.get(symbol) if quoted else None
             if quote and quote.get('reference_price') is not None and quote['price_day'] == price_day:
@@ -107,6 +106,10 @@ def build_unified(db, market, on):
         'unrealized_pnl': None if cost_missing else text(unrealized),
         'available_cash': daily['cash'],
         'price_day': price_day,
+        'market_notices': [dict(symbol=s, price_day=quotes[s]['price_day'],
+                                reason='行情尚未更新至最近交易日')
+                           for s in sorted(market_symbols(report) & set(quotes))
+                           if quotes[s]['price_day'] < price_day] if price_day else [],
         'price_change_estimate': None if missing or price_day is None else text(estimate),
         'price_change_return': text(estimate/estimate_base) if not missing and estimate_base else None,
         'estimate_note': '以目前上市櫃股數乘最近一個交易日價差估算，未含該日買賣、費稅與收益；不是完整投資損益。',

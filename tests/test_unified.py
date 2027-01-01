@@ -68,7 +68,11 @@ class UnifiedTests(unittest.TestCase):
 
     def test_latest_session_survives_midnight_and_weekend(self):
         for day in ('2025-02-02', '2025-02-03'):
-            result = build_unified(self.db, self.market, day)['report']['analytics']
+            report = build_unified(self.db, self.market, day)['report']
+            self.assertFalse(any(w['reason'].startswith('行情截至') for w in report['warnings']))
+            self.assertTrue(any(w['reason']=='部分歸屬待確認' for w in report['warnings']))
+            result = report['analytics']
+            self.assertEqual(result['unified']['market_notices'], [])
             self.assertEqual(result['unified']['price_day'], '2025-02-01')
             self.assertEqual(result['unified']['price_change_estimate'], '100')
             self.assertEqual(result['holdings'][0]['price_change_estimate'], '100')
@@ -84,6 +88,7 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual(result['unified']['price_day'], '2025-02-02')
         self.assertIsNone(result['unified']['price_change_estimate'])
         self.assertIn('0050', result['unified']['missing_symbols'])
+        self.assertEqual(result['unified']['market_notices'], [dict(symbol='0050',price_day='2025-02-01',reason='行情尚未更新至最近交易日')])
         self.assertIsNone(next(g for g in result['holdings'] if g['symbol']=='0050')['price_change_estimate'])
 
     def test_ro_database_is_sufficient(self):

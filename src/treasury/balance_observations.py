@@ -74,7 +74,10 @@ def load_preview(paths,scope):
     if path.is_symlink() or path.stat().st_size>1024*1024:raise LedgerError('balance_preview_invalid')
     data=json.loads(path.read_text())
     records=[r for r in data['observations'] if scope=='all' or r['owner_id']==scope]
+    include_emoney=data.get('include_emoney',True) is not False
+    if not include_emoney:records=[r for r in records if r.get('product')!='emoney']
     result=summarize(records)
+    result['include_emoney']=include_emoney
     result['card_observations']=[r for r in data.get('card_observations',[]) if scope=='all' or r['owner_id']==scope]
     result['include_in_overview']=data.get('include_in_overview') is True
     result['snapshot_dates']=sorted({r['date'] for r in records if r['product'] in ('bank','emoney')})
@@ -122,6 +125,6 @@ def apply_overview(paths, report):
     if balance is None or finance.get('priced_assets') is None or receivable is None:return report
     finance['display_total_assets']=text(money(finance['priced_assets'])+money(receivable)+money(balance))
     finance['display_total_basis']='bank_snapshot'
-    finance['display_total_note']='銀行與電支依 '+ '、'.join(dates)+' 快照；含待交割應收，排除 LINE 候選與點數。'
+    finance['display_total_note']=('銀行與電支依 ' if preview['include_emoney'] else '銀行依 ')+ '、'.join(dates)+' 快照；含待交割應收，排除 LINE 候選與點數。'
     finance['display_total_components']=dict(priced_assets=finance['priced_assets'],settlement_receivable=receivable,bank_and_emoney=balance)
     return report
