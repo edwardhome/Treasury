@@ -31,7 +31,8 @@ def inspect(paths,file,bank):
         if p.exists():
             check_path(p,False)
             if p.is_symlink() or p.stat().st_size>1024:return dict(status='password_config_invalid',encrypted=None)
-            password=p.read_text().strip();break
+            password=p.read_text().strip()
+            if password:break
     try:
         result=subprocess.run([sys.executable,'-c',WORKER],input=json.dumps(dict(path=str(file),password=password)),text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
         return json.loads(result.stdout) if result.returncode==0 else dict(status='pdf_resource_limit',encrypted=None)
