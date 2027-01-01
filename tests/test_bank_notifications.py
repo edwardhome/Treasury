@@ -25,7 +25,7 @@ class NotificationTests(unittest.TestCase):
         r=self.parse('line','帳戶提領交易成功','交易時間 : 2030/01/03 10:20\nLINE Bank 帳戶末五碼 : 98765\n交易金額 : $120')['rows'][0]
         self.assertEqual(r['direction'],'in')
     def test_payment_templates_keep_missing_account_unknown(self):
-        for bank,text in [('hsbc','已收到2030/01/03信用卡繳款，金額<新臺幣TWD >120元'),('sinopac','收到 2030/01/03 【繳款】新台幣　120 圓整。')]:
+        for bank,text in [('hsbc','已收到2030/01/03信用卡繳款，金額<新臺幣TWD >120元'),('sinopac','收到 2030/01/03 【信用卡】新台幣繳款　120 圓整。')]:
             row=self.parse(bank,'信用卡繳款入帳通知',text)['rows'][0]
             self.assertEqual(row['amount'],'120');self.assertIsNone(row['masked_account']);self.assertEqual(row['event_type'],'card_payment')
     def test_no_boilerplate_refund_or_unknown_currency_guess(self):

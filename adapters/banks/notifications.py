@@ -52,7 +52,7 @@ def patch(result,m):
     if not item and event=='card_payment' and result['bank'] in ('hsbc','sinopac'):
         date_match=re.search(r'\d{4}/\d{2}/\d{2}',t)
         if result['bank']=='hsbc':match=re.search(r'<([^<>]+)>\s*([\d,]+(?:\.\d+)?)\s*元',t)
-        else:match=re.search(r'(台幣)\s*([\d,]+(?:\.\d+)?)',t[date_match.end():].splitlines()[0] if date_match else '')
+        else:match=re.search(r'(台幣)\s*(?:繳款\s*)?([\d,]+(?:\.\d+)?)',t[date_match.end():].splitlines()[0] if date_match else '')
         if date_match and match:item=make(date_match[0],match[1]+' '+match[2],None,event,'in')
     if result['bank']=='line' and '帳戶提領交易成功' in subject:
         # Wallet withdrawal goes INTO the bank; do not treat it as ATM cash withdrawal.
