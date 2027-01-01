@@ -1,0 +1,13 @@
+[Unit]
+Description=Treasury read-only bank mail archive
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=%h/.local/lib/treasury/gmail-venv/bin/python %h/.local/opt/treasury/scripts/bank_history.py scan
+UMask=0077
+Environment=PYTHONWARNINGS=ignore
+TimeoutStartSec=45min
+NoNewPrivileges=true
+PrivateTmp=true

@@ -110,3 +110,11 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 已認證的 `/v1/maintenance` 新增 `kind=liability`。GET 回傳目前餘額及 liability_history；POST 僅在記憶體副本預覽，PUT 經版本檢查、自動備份後追加 FIN 事件。穩定 request_id 保護重送，歸屬、幣別及原始識別不可變，未來日期／早於目前基準的餘額拒絕。信用卡快照不產生現金分錄；結清不自動模擬付款。
 
 `report.analytics.finance` 新增 display_total_liabilities、display_net_assets、display_net_basis；使用與首頁總資產一致的快照口徑。僅負債範圍確認且所有已登錄本金可計算時顯示，其他情況為 null。既有正式 total_liabilities/net_assets 及績效完整性判斷維持獨立。負債 items 增加 maintenance_id，僅全帳本已認證入口可據此維護。
+
+### FIN-05 郵件來源管理
+
+`GET /v1/bank-history` 需既有 Bearer 編輯金鑰且範圍為 all。回傳分銀行統計與解析候選，沒有原始正文、寄件地址或 Message-ID。無帳戶核實時餘額為 null。
+
+`POST /v1/bank-history` 沿用同來源 Origin 檢查。`{"action":"scan"}` 啟動可續跑的唯讀掃描；`{"action":"reparse","bank":"esun"}` 重解析保存來源。工作重入回 409。`action=review` 必填 source_id、content_hash、decision（reviewed/excluded）、note；來源版本不符回 409，只保存來源核對歷史，ledger_writes=0。網頁不能直接寫正式流水。
+
+`action=preview` 加上 source_id、content_hash、owner_id、account_id 與選填 masked_account，在正式庫的唯讀連線比對既有流水。回傳 decisions / pending / issues，ledger_writes=0。僅接受銀行存款來源，信用卡候選須循 CARD 核對流程；不可把同尾碼當成已確認完整帳戶。

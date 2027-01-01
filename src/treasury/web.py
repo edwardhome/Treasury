@@ -195,7 +195,11 @@ def handler_for(viewer,host):
                 if self.headers.get('Content-Type','').split(';')[0]!='application/json':return error(415,'json_required')
                 raw=self.rfile.read(length)
                 if len(raw)!=length:return error(400,'invalid_length')
-            status,data=response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw,maintenance=self.path=='/v1/maintenance')
+            if self.path=='/v1/bank-history':
+                from .bank_history_api import response as history_response
+                status,data=history_response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw)
+            else:
+                status,data=response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw,maintenance=self.path=='/v1/maintenance')
             self.close_connection=True
             return status,kind,json.dumps(data,ensure_ascii=False).encode()
         def handle_view(self):
@@ -204,7 +208,7 @@ def handler_for(viewer,host):
                 self.stream();return
             if not valid_host:
                 status,kind,body=400,'text/plain; charset=utf-8',b'Invalid host\n'
-            elif self.path in ('/v1/email/reviews','/v1/maintenance'):
+            elif self.path in ('/v1/email/reviews','/v1/maintenance','/v1/bank-history'):
                 status,kind,body=self.reviews()
             else:status,kind,body=viewer.response(self.path,self.command)
             self.send_response(status)

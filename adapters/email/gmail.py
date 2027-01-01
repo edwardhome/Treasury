@@ -38,6 +38,11 @@ class Gmail:
         for attempt in range(3):
             try:r=self.session.get('https://gmail.googleapis.com/gmail/v1/users/me/'+path,params=params,timeout=30)
             except Exception:raise EmailError('gmail_transport') from None
+            limited=False
+            if r.status_code==403:
+                try:limited=any(e.get('reason') in ('rateLimitExceeded','userRateLimitExceeded') for e in r.json().get('error',{}).get('errors',[]))
+                except Exception:pass
+            if limited:raise EmailError('gmail_rate_limited')
             if r.status_code in (429,500,502,503,504) and attempt<2:time.sleep(2**attempt);continue
             if r.status_code!=200:raise EmailError('gmail_query_rejected')
             try:data=r.json()
@@ -66,10 +71,10 @@ class Gmail:
             page=batch.get('nextPageToken')
             if not page:return
         raise EmailError('gmail_pagination_limit')
-    def raw(self,mid):
+    def raw(self,mid,max_bytes=MAX_BYTES):
         data=self.get('messages/'+mid,{'format':'raw'})
-        if data.get('sizeEstimate',0)>MAX_BYTES:raise EmailError('email_too_large')
+        if data.get('sizeEstimate',0)>max_bytes:raise EmailError('email_too_large')
         try:raw=base64.urlsafe_b64decode(data['raw']+'===')
         except Exception:raise EmailError('gmail_response_invalid') from None
-        if len(raw)>MAX_BYTES:raise EmailError('email_too_large')
+        if len(raw)>max_bytes:raise EmailError('email_too_large')
         return raw

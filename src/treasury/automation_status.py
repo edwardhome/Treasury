@@ -14,4 +14,7 @@ def apply(paths,report):
     report.setdefault('analytics',{})['automation']=result
     from .card_mail import summary
     report['analytics']['card_email']=summary(paths)
+    from .bank_history import summary as bank_summary
+    try:report["analytics"]["bank_history"]=bank_summary(paths)
+    except (OSError,ValueError,KeyError,TypeError):report["analytics"]["bank_history"]={"status":"unavailable","banks":[]}
     return report

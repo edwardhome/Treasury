@@ -1,0 +1,10 @@
+[Unit]
+Description=Treasury daily bank history archive
+
+[Timer]
+OnCalendar=*-*-* 05:00:00 Asia/Taipei
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

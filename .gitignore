@@ -132,3 +132,8 @@ Treasury-CARD*.md
 # Local PDF decryption material
 bank-pdf-password
 bank-preview.env
+
+# FIN-05 archive and local-only secrets
+*.password
+bank-history/
+fin05/

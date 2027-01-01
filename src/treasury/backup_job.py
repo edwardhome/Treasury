@@ -70,7 +70,7 @@ def create(paths,key):
                     try:backup_database(aux,dest)
                     finally:aux.close()
                     private['auxiliary/'+relative]=hashlib.sha256(dest.read_bytes()).hexdigest()
-            for name in ('asset-categories.json','card-email.json','gmail/email-settings.json'):
+            for name in ('asset-categories.json','card-email.json','bank-history-expected.json','gmail/email-settings.json'):
                 src=paths.config/name
                 if src.exists():copy_file(src,'config/'+name)
             (tree/'private-files.json').write_text(json.dumps(private));(tree/'private-files.json').chmod(0o600)
