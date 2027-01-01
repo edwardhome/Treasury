@@ -21,6 +21,9 @@ def normalize(raw):
     if type(r.get('revision')) is not int or r['revision']<1:raise LedgerError('balance_revision_required')
     r['amount']=text(money(r['amount'])) if r.get('amount') is not None else None
     r['verified']=r.get('verified') is True
+    r['user_confirmed']=r.get('user_confirmed') is True
+    if r['user_confirmed'] and (r.get('ownership')!='self' or r['amount'] is None or r['product']!='bank'):
+        raise LedgerError('balance_user_confirmation_incomplete')
     if r['verified'] and (not r.get('account_id') or not r.get('time') or r.get('ownership')!='self'):
         raise LedgerError('balance_confirmation_incomplete')
     r['identity']=digest([r.get('account_id') or r['scope_key'],r['currency'],r['date'],r.get('time'),r['balance_kind'],r['source'],r['revision']])
@@ -42,7 +45,7 @@ def summarize(records):
         if len({(r['owner_id'],r['scope_key'],r['currency']) for r in selected})!=len(selected):return None
         return text(sum((money(r['amount']) for r in selected),ZERO)) if selected and all(r['amount'] is not None for r in selected) else None
     return dict(rows=active,scenarios=dict(bank_only=total(('bank',)),bank_emoney=total(('bank','emoney')),bank_candidate=total(('bank','candidate')),all_candidates=total(('bank','emoney','candidate'))),
-                pending=sum(not r['verified'] for r in active),posted=False,emoney=total(('emoney',)),candidate=total(('candidate',)),
+                pending=sum(not (r['verified'] or r['user_confirmed']) for r in active),posted=False,emoney=total(('emoney',)),candidate=total(('candidate',)),
                 note='截圖範圍試算，混合帳面與可用餘額；不是總現金。缺少的帳戶不補零，同日流水順序未知時待核。')
 
 
@@ -125,6 +128,7 @@ def apply_overview(paths, report):
     if balance is None or finance.get('priced_assets') is None or receivable is None:return report
     finance['display_total_assets']=text(money(finance['priced_assets'])+money(receivable)+money(balance))
     finance['display_total_basis']='bank_snapshot'
-    finance['display_total_note']=('銀行與電支依 ' if preview['include_emoney'] else '銀行依 ')+ '、'.join(dates)+' 快照；含待交割應收，排除 LINE 候選與點數。'
+    exclusions='未確認候選與點數' if any(r['product']=='candidate' for r in current['rows']) else '點數'
+    finance['display_total_note']=('銀行與電支依 ' if preview['include_emoney'] else '銀行依 ')+ '、'.join(dates)+' 快照；含待交割應收，排除'+exclusions+'。'
     finance['display_total_components']=dict(priced_assets=finance['priced_assets'],settlement_receivable=receivable,bank_and_emoney=balance)
     return report

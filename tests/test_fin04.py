@@ -21,6 +21,19 @@ class BalanceTests(unittest.TestCase):
     def test_revision_and_candidate_confirmation(self):
         r=self.observation('candidate','80',product='candidate');s=summarize([r,dict(r,revision=2,product='bank',verified=True,account_id='b',ownership='self',time='09:00')]);self.assertEqual(s['scenarios']['bank_only'],'80')
         with self.assertRaises(LedgerError):summarize([r,dict(r,amount='90')])
+    def test_owner_confirmed_snapshot_replaces_candidate_without_inventing_time(self):
+        r=self.observation('candidate','80',product='candidate')
+        confirmed=dict(r,revision=2,product='bank',ownership='self',user_confirmed=True)
+        for records in ([r,confirmed],[r,confirmed,confirmed]):
+            s=summarize(records)
+            self.assertEqual(s['scenarios']['bank_only'],'80')
+            self.assertIsNone(s['candidate'])
+            self.assertEqual(s['pending'],0)
+            self.assertFalse(s['rows'][0]['verified'])
+            self.assertIsNone(s['rows'][0]['time'])
+            self.assertEqual(s['rows'][0]['date'],r['date'])
+        with self.assertRaises(LedgerError):summarize([dict(confirmed,ownership='pending')])
+        with self.assertRaises(LedgerError):summarize([dict(confirmed,amount=None)])
     def test_old_interest_and_same_day_order(self):
         r=self.observation('b','700');s=after_snapshot(r,[dict(date='2030-01-09',amount='3'),dict(date='2030-01-10',amount='4'),dict(date='2030-01-11',amount='5')]);self.assertEqual(s['balance'],'705');self.assertEqual(len(s['pending']),1)
     def test_card_overlap_unknown_is_not_zero(self):

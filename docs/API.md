@@ -130,3 +130,5 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 私人 `imports/balance-preview.json` 可設 `include_emoney: false`，將 product=emoney 排除銀行明細、快照總額與待核計數；原始 observations 保留不刪除。預設維持既有包含電支行為。銀行存款、候選與點數的既有分類規則不變，缺少銀行餘額仍不補零。此設定只影響快照呈現，不修改正式帳務與績效。
 
 股票列表僅顯示持有股數及已記錄受限股數，不顯示帳本推算的「可用股數」。受限數量不是券商即時可委託量，也不能反推出已借出股數。
+
+私人餘額快照可用 `user_confirmed: true` 表示本人已確認銀行歸屬及金額，需搭配 product=bank、ownership=self 與已知 amount。此狀態不等於已核對完整帳號、時間或對帳單；verified 保持獨立，日期不得改成確認日期。更新沿用 scope_key/source 並增加 revision，取最新版一次計入，不新增存款流水。沒有候選項目時不顯示候選卡片或排除候選的文字。
