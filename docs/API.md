@@ -118,3 +118,5 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 `POST /v1/bank-history` 沿用同來源 Origin 檢查。`{"action":"scan"}` 啟動可續跑的唯讀掃描；`{"action":"reparse","bank":"esun"}` 重解析保存來源。工作重入回 409。`action=review` 必填 source_id、content_hash、decision（reviewed/excluded）、note；來源版本不符回 409，只保存來源核對歷史，ledger_writes=0。網頁不能直接寫正式流水。
 
 `action=preview` 加上 source_id、content_hash、owner_id、account_id 與選填 masked_account，在正式庫的唯讀連線比對既有流水。回傳 decisions / pending / issues，ledger_writes=0。僅接受銀行存款來源，信用卡候選須循 CARD 核對流程；不可把同尾碼當成已確認完整帳戶。
+
+交割報表提供 `as_of`、`bank_verification_count`，群組提供 `bank_verification_due`。交割日期已過且尚有未核銷額時顯示「交割日已過，銀行入帳待核」，不因日期或目前查詢不再回傳該筆就增加存款或清除應收。`settlement_sync.returned_amount_rows` 是本輪有金額的回傳列數；最近 API 查詢時間與個別金額佐證時間分開呈現。

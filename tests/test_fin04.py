@@ -80,6 +80,24 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(cash_state(self.db,'self','2030-01-05')['receivable'],Decimal('995'))
     def test_scope_does_not_leak(self):
         self.start();self.cap();self.assertEqual(reconcile(self.db,'other','2030-01-05')[0],[])
+    def test_due_date_changes_label_not_cash_or_receivable(self):
+        from treasury.settlements import report
+        self.start();self.cap()
+        due=report(self.db,'self','2030-01-04')
+        self.assertEqual(due['groups'][0]['status'],'預計交割')
+        self.assertEqual(due['bank_verification_count'],0)
+        after=report(self.db,'self','2030-01-05')
+        self.assertEqual(after['bank_verification_count'],1)
+        self.assertEqual(after['groups'][0]['status'],'交割日已過，銀行入帳待核')
+        self.assertEqual(after['receivable'],due['receivable'])
+        # An empty current query cannot prove that a historical amount reached the bank.
+        self.assertEqual(capture(self.db,'bank',[], '2030-01-06T09:00:00+08:00'),0)
+        self.assertEqual(report(self.db,'self','2030-01-06')['receivable'],'995')
+        self.receipt('verified-receipt','995','2030-01-06')
+        cleared=report(self.db,'self','2030-01-06')
+        self.assertEqual(cleared['bank_verification_count'],0)
+        self.assertEqual(cleared['groups'][0]['status'],'已核對入帳')
+        self.assertEqual(cleared['receivable'],'0')
 
 class OverviewBalanceTests(unittest.TestCase):
     setUp=fixture.FINTests.setUp;tearDown=fixture.FINTests.tearDown

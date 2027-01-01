@@ -59,7 +59,7 @@ def reconcile(db, scope, on):
             status='既有交割已結清，API 差異待核'
         else:
             covered.update(p['record_id'] for p in candidates)
-            status='預計交割'
+            status='交割日已過，銀行入帳待核' if e['due_date']<on else '預計交割'
         links=[]
         for match in inputs(db,'settlement_receipt',scope,on):
             if match['group_key']==r['group_key']:links.append(match)
@@ -69,7 +69,7 @@ def reconcile(db, scope, on):
             status='銀行入帳差額待核';received=ZERO
         remaining=net-received
         if not blocked and received:status='已核對入帳' if remaining==0 else '部分入帳，餘額待核'
-        groups.append(dict(r,status=status,active=not blocked,received=text(received),remaining=text(remaining),
+        groups.append(dict(r,status=status,active=not blocked,bank_verification_due=bool(not blocked and remaining and e['due_date']<on),received=text(received),remaining=text(remaining),
                            covered_records=[p['record_id'] for p in candidates],bank_account=links[0]['bank_account_id'] if links else None))
     return groups,[r for r in legacy if r['record_id'] not in covered]
 
@@ -103,5 +103,5 @@ def validate(db,r):
 
 def report(db,scope,on):
     groups,_=reconcile(db,scope,on)
-    return dict(groups=groups,receivable=text(sum((number(r['remaining'],signed=True) for r in groups if r['active'] and number(r['remaining'],signed=True)>0),ZERO)),
+    return dict(groups=groups,as_of=on,bank_verification_count=sum(r['bank_verification_due'] for r in groups),receivable=text(sum((number(r['remaining'],signed=True) for r in groups if r['active'] and number(r['remaining'],signed=True)>0),ZERO)),
                 note='券商交割淨額不等於可用存款；僅銀行實際入帳佐證可沖銷。費稅保留日彙總，不分攤成交。')

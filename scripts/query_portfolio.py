@@ -152,7 +152,8 @@ def main():
                                     from treasury.settlements import capture
                                     added = capture(settlement_db, args.account, rows, data['as_of'])
                                 finally: settlement_db.close()
-                            data['settlement_sync'] = {'status':'ok','revisions':added,'checked_at':data['as_of']}
+                            data['settlement_sync'] = {'status':'ok','revisions':added,'checked_at':data['as_of'],
+                                                       'returned_amount_rows':sum(r.get('total_settlement_amount') is not None for r in rows)}
                         except (BrokerError, LedgerError) as exc:
                             data['settlement_sync'] = {'status':'error','reason':exc.category}
                         db = connect(paths.db, readonly=True)
