@@ -58,3 +58,10 @@
 /* Liability entry remains reachable in both desktop and mobile navigation. */
 .bottomnav.navigation,.bottomnav .navigation{grid-template-columns:repeat(6,minmax(0,1fr))}.sidebar .navigation a[data-page="liabilities"]{margin-top:12px;border-top:1px solid var(--line);border-radius:0 0 8px 8px}.liability-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}.liability-cards{display:grid;gap:16px}.liability-cards article{min-width:0}.liability-cards .section-head{gap:12px;flex-wrap:wrap}@media(min-width:1000px){.liability-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .liability-tabs button[aria-pressed="true"]{background:var(--panel2);border-color:var(--accent);color:var(--accent)}
+
+.bank-freshness>summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--accent)}
+.bank-freshness-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.bank-freshness-item{min-width:0;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--panel)}
+.bank-freshness-item h3{margin:0;font-size:16px}.bank-freshness-item .section-head{flex-wrap:wrap;gap:8px}
+.bank-balance-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border-bottom:1px solid var(--line);padding:10px 0}
+.bank-balance-row small{display:block;color:var(--muted);font-size:12px}.bank-balance-row p{grid-column:1/-1;margin:0}

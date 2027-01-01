@@ -70,16 +70,19 @@ def card_difference(amount, charges, coverage_confirmed=False):
     return text(money(amount)-known)
 
 
-def load_preview(paths,scope):
+def load_preview(paths,scope,on=None):
     path=paths.imports/'balance-preview.json'
     if not path.exists():return None
     check_path(path,False)
     if path.is_symlink() or path.stat().st_size>1024*1024:raise LedgerError('balance_preview_invalid')
     data=json.loads(path.read_text())
     records=[r for r in data['observations'] if scope=='all' or r['owner_id']==scope]
+    if on:records=[r for r in records if r['date']<=on]
     include_emoney=data.get('include_emoney',True) is not False
     if not include_emoney:records=[r for r in records if r.get('product')!='emoney']
     result=summarize(records)
+    from .bank_freshness import project
+    result['freshness']=project(paths,scope,result['rows'])
     result['include_emoney']=include_emoney
     result['card_observations']=[r for r in data.get('card_observations',[]) if scope=='all' or r['owner_id']==scope]
     result['include_in_overview']=data.get('include_in_overview') is True
@@ -106,7 +109,7 @@ def settlement_scenarios(preview,settlements):
 
 def apply_overview(paths, report):
     """User-selected snapshot presentation; never changes cash or performance history."""
-    preview=load_preview(paths,report['scope_id'])
+    preview=load_preview(paths,report['scope_id'],report.get('as_of'))
     if not preview:return report
     analytics=report.setdefault('analytics',{})
     analytics['bank_overview']=preview
