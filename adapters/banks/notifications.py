@@ -3,7 +3,7 @@ import re
 from .base import on,amount
 from .labelled import field
 
-CURRENCIES={'新臺幣':'TWD','新台幣':'TWD','台幣':'TWD','臺幣':'TWD','NT$':'TWD','NTD':'TWD','美元':'USD','日圓':'JPY','日幣':'JPY','歐元':'EUR','港幣':'HKD'}
+CURRENCIES={'新臺幣':'TWD','新台幣':'TWD','台幣':'TWD','臺幣':'TWD','NT$':'TWD','NTD':'TWD','美元':'USD','美金':'USD','人民幣':'CNY','日圓':'JPY','日幣':'JPY','歐元':'EUR','港幣':'HKD'}
 def value(text,*labels):
     for label in labels:
         match=re.search(r'(?:^|\n)\s*'+re.escape(label)+r'\s*[:：]\s*([^\r\n]+)',text)

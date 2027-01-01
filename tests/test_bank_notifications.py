@@ -27,8 +27,8 @@ class NotificationTests(unittest.TestCase):
     def test_taishin_pay_and_fx_preserve_both_currencies(self):
         r=self.parse('taishin','台新Pay 交易成功結果通知','支付工具：台新銀行帳戶\n交易時間：2030-01-03 星期四 12:20:00\n交易金額：NT$120\n訂單編號：synthetic')['rows'][0]
         self.assertEqual(r['event_type'],'bank_payment_notification');self.assertIsNone(r['masked_account'])
-        rows=self.parse('taishin','台新銀行行動銀行外幣轉帳/換匯交易成功通知','交易時間 2030/01/03 12:20:00\n轉出帳號 ****1111\n轉出金額 新臺幣 300元\n轉入帳號 ****2222\n轉入金額 美元 10元\n交易序號 demo')['rows']
-        self.assertEqual([(r['currency'],r['direction'],r['amount']) for r in rows],[('TWD','out','300'),('USD','in','10')])
+        rows=self.parse('taishin','台新銀行行動銀行外幣轉帳/換匯交易成功通知','交易時間 2030/01/03 12:20:00\n轉出帳號 ****1111\n轉出金額 新臺幣 300元\n轉入帳號 ****2222\n轉入金額 人民幣 10元\n交易序號 demo')['rows']
+        self.assertEqual([(r['currency'],r['direction'],r['amount']) for r in rows],[('TWD','out','300'),('CNY','in','10')])
     def test_payment_templates_keep_missing_account_unknown(self):
         for bank,text in [('hsbc','已收到2030/01/03信用卡繳款，金額<新臺幣TWD >120元'),('sinopac','收到 2030/01/03 【信用卡】新台幣繳款　120 圓整。')]:
             row=self.parse(bank,'信用卡繳款入帳通知',text)['rows'][0]
