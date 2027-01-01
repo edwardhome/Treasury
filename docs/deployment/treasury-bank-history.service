@@ -5,7 +5,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=%h/.local/opt/treasury
-ExecStart=%h/.local/lib/treasury/gmail-venv/bin/python %h/.local/opt/treasury/scripts/bank_history.py scan
+ExecStart=%h/.local/lib/treasury/gmail-venv/bin/python %h/.local/opt/treasury/scripts/bank_history.py scan --quiet
 UMask=0077
 Environment=PYTHONWARNINGS=ignore
 TimeoutStartSec=45min
