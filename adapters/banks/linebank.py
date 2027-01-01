@@ -3,8 +3,11 @@ from .base import Bank
 class LINEBank(Bank):
     key='line';label='LINE Bank'
     aliases=('LINE Bank', 'LINE銀行', '連線商業銀行');domains=('linebank.com.tw',)
-    parser_version='line-wallet-notification-v1'
+    parser_version='line-wallet-notification-v2'
     def parse(self,m,context):
+        from .notifications import patch
+        return patch(self.parse_known(m,context),m)
+    def parse_known(self,m,context):
         from .labelled import field,row,apply
         result=super().parse(m,context);text=m['text']
         if '帳戶儲值交易成功' not in m['subject']:return result

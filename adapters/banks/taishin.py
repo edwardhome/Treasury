@@ -3,8 +3,11 @@ from .base import Bank
 class Taishin(Bank):
     key='taishin';label='台新銀行'
     aliases=('台新', 'Taishin');domains=('taishinbank.com.tw',)
-    parser_version='taishin-transfer-v1'
+    parser_version='taishin-transfer-v2'
     def parse(self,m,context):
+        from .notifications import patch
+        return patch(self.parse_known(m,context),m)
+    def parse_known(self,m,context):
         from .labelled import field,row,apply
         result=super().parse(m,context);text=m['text']
         if not any(t in m['subject'] for t in ('約定轉帳結果通知','交易成功結果通知')):return result

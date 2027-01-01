@@ -120,3 +120,5 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 `action=preview` 加上 source_id、content_hash、owner_id、account_id 與選填 masked_account，在正式庫的唯讀連線比對既有流水。回傳 decisions / pending / issues，ledger_writes=0。僅接受銀行存款來源，信用卡候選須循 CARD 核對流程；不可把同尾碼當成已確認完整帳戶。
 
 交割報表提供 `as_of`、`bank_verification_count`，群組提供 `bank_verification_due`。交割日期已過且尚有未核銷額時顯示「交割日已過，銀行入帳待核」，不因日期或目前查詢不再回傳該筆就增加存款或清除應收。`settlement_sync.returned_amount_rows` 是本輪有金額的回傳列數；最近 API 查詢時間與個別金額佐證時間分開呈現。
+
+金融郵件增量同步設定、帳戶對應與三階段核對欄位，見 [BANK-SYNC](BANK-SYNC.md)。所有金融證據操作仍須既有編輯授權，不自動入帳。

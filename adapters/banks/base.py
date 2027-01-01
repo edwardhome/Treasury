@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal,InvalidOperation
 from .mime import sha
 EXCLUDE=re.compile(r'OTP|一次性|驗證碼|動態密碼|登入通知|登錄通知|安全通知|密碼變更|行銷|優惠活動|促銷',re.I)
-FINANCIAL=re.compile(r'對帳單|帳單|交易|轉帳|轉入|轉出|扣款|入帳|繳款|消費|匯款|存款|帳務|薪資|利息|statement|transaction|payment',re.I)
+FINANCIAL=re.compile(r'刷退|退款|取消授權|授權取消|提款|提領|對帳單|帳單|交易|轉帳|轉入|轉出|扣款|入帳|繳款|消費|匯款|存款|帳務|薪資|利息|statement|transaction|payment',re.I)
 
 def on(value):
     m=re.search(r'(?<!\d)(\d{3,4})[年/.-](\d{1,2})[月/.-](\d{1,2})',value)

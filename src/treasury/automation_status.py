@@ -15,6 +15,8 @@ def apply(paths,report):
     from .card_mail import summary
     report['analytics']['card_email']=summary(paths)
     from .bank_history import summary as bank_summary
-    try:report["analytics"]["bank_history"]=bank_summary(paths)
+    try:
+        overview=bank_summary(paths);overview.pop("reconciliation",None)
+        report["analytics"]["bank_history"]=overview
     except (OSError,ValueError,KeyError,TypeError):report["analytics"]["bank_history"]={"status":"unavailable","banks":[]}
     return report

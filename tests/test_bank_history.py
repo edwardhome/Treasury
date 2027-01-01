@@ -77,7 +77,7 @@ class HistoryTests(unittest.TestCase):
             if p.key not in samples:continue
             subject,text=samples[p.key];r=p.normalize(p.validate(p.parse(dict(subject=subject,text=text,sent_at=None),{})))
             self.assertEqual(r['rows'][0]['amount'],'120');self.assertEqual(r['rows'][0]['date'],'2030-01-03');self.assertEqual(r['rows'][0]['classification'],'unclassified')
-        p=next(p for p in PLUGINS if p.key=='fubon');subject,text=samples['fubon'];self.assertEqual(p.parse(dict(subject=subject,text=text.replace('NT$','USD'),sent_at=None),{})['rows'],[])
+        p=next(p for p in PLUGINS if p.key=='fubon');subject,text=samples['fubon'];self.assertEqual(p.parse(dict(subject=subject,text=text.replace('NT$','USD'),sent_at=None),{})['rows'][0]['currency'],'USD')
 
     def test_forecast_missing_amount_remains_unknown(self):
         r=normalize(dict(input_id='s',owner_id='self',scenario_id='base',source_id='manual',kind='salary',status='missing',currency='TWD',date='2030-01-01',amount=None,repeat='monthly',direction='in'))

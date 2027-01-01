@@ -16,11 +16,38 @@ def response(paths,scope,method,authorization,raw=b''):
             from .storage import connect
             from .fin_core import facts
             db=connect(paths.db,readonly=True)
-            try:data['accounts']=[{k:r.get(k) for k in ('owner_id','account_id','alias','institution','currency')} for r in facts(db) if r['kind']=='account' and r.get('account_type','bank')=='bank']
+            try:data['accounts']=[{k:r.get(k) for k in ('owner_id','account_id','alias','institution','currency','account_type')} for r in facts(db) if r['kind']=='account' and r.get('account_type','bank') in ('bank','card')]
             finally:db.close()
             return 200,data
         if method!='POST':raise ReviewError('method_not_allowed',405)
         body=json.loads(raw);action=body.get('action')
+        if action=='sync_settings':
+            from .bank_sync import settings
+            interval=body.get('interval_seconds')
+            if type(interval) is not int or not 60<=interval<=86400:raise ReviewError('bank_sync_interval_invalid')
+            with FileLock(paths.state/'bank-history.lock'):
+                config=settings(paths);config['interval_seconds']=interval;write(paths.config/'bank-sync.json',config)
+            return 200,dict(saved=True,interval_seconds=interval,ledger_writes=0)
+        if action=='bind':
+            from .bank_reconciliation import binding_key
+            from .storage import connect
+            from .fin_core import facts
+            with FileLock(paths.state/'bank-history.lock'):
+                index=load(paths);s=index['sources'].get(body.get('source_id'))
+                if not s or s['content_hash']!=body.get('content_hash'):raise ReviewError('review_conflict',409)
+                mask=body.get('masked_account') or None
+                masks={r.get('masked_account') for r in s['rows']}|{r.get('masked_account') for r in s.get('balances',[])}
+                if mask is None and len(masks)==1:mask=next(iter(masks))
+                if mask not in masks:raise ReviewError('source_account_missing')
+                db=connect(paths.db,readonly=True)
+                try:account=next((r for r in facts(db) if r['kind']=='account' and r['account_id']==body.get('account_id') and r['owner_id']==body.get('owner_id')),None)
+                finally:db.close()
+                if not account or account.get('account_type','bank')!=s['product']:raise ReviewError('account_product_mismatch')
+                if any(r['currency']!=account['currency'] for r in s['rows'] if r.get('masked_account')==mask):raise ReviewError('account_currency_mismatch')
+                key=binding_key(s['source_id'],mask);old=index.setdefault('bindings',{}).get(key)
+                index['bindings'][key]=dict(account_id=account['account_id'],owner_id=account['owner_id'],content_hash=s['content_hash'],parser_version=s.get('parser_version'),at=now(),previous=old)
+                write(root(paths)/'index.json',index)
+            return 200,dict(saved=True,ledger_writes=0)
         if action=='preview':
             from .storage import connect
             from .bank import normalize,plan
@@ -41,7 +68,7 @@ def response(paths,scope,method,authorization,raw=b''):
                 index=load(paths);s=index['sources'].get(body.get('source_id'))
                 if not s or s['content_hash']!=body.get('content_hash'):raise ReviewError('review_conflict',409)
                 if body.get('decision') not in ('reviewed','excluded') or not isinstance(body.get('note'),str) or not 1<=len(body['note'].strip())<=1000:raise ReviewError('note_required')
-                p=dict(decision=body['decision'],note=body['note'],at=now(),content_hash=s['content_hash'],previous=index['reviews'].get(s['source_id']))
+                p=dict(decision=body['decision'],note=body['note'],at=now(),content_hash=s['content_hash'],parser_version=s.get('parser_version'),previous=index['reviews'].get(s['source_id']))
                 index['reviews'][s['source_id']]=p;write(root(paths)/'index.json',index)
             return 200,dict(saved=True,ledger_writes=0)
         if action not in ('scan','reparse'):raise ReviewError('history_action_invalid')

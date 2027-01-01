@@ -113,6 +113,7 @@ def reconcile_candidates(index):
                 possible.setdefault(weak,[]).append(r)
     for group in possible.values():
         if len(group)>1:
+            if all(r.get('account_verified') and r.get('reference') for r in group) and len({(r['account_id'],r['reference']) for r in group})==len(group):continue
             for r in group:
                 if r['match_status']=='pending':r['match_status']='possible_overlap'
 
@@ -141,16 +142,29 @@ def summary(paths,year=None):
                           last_effective_date=max([r['date'] for r in rows],default=None),completeness='partial' if ss else 'missing'))
     result=dict(banks=banks,messages=len(index['messages']),originals=len(sources),rows=sum(b['rows'] for b in banks),
                 failed_messages=sum(v['status']=='failed' for v in index['messages'].values()),unmatched=sum(v['status']=='unmatched' for v in index['messages'].values()),
-                last_run=index['runs'][-1] if index['runs'] else None,last_successful_sync=next((r['finished_at'] for r in reversed(index['runs']) if r['action']=='scan' and r['status']=='ok'),None),ledger_writes=0,year=year)
+                last_run=index['runs'][-1] if index['runs'] else None,last_successful_sync=next((r['finished_at'] for r in reversed(index['runs']) if r['action'] in ('scan','poll') and r['status']=='ok'),None),ledger_writes=0,year=year)
+    from .bank_sync import settings
+    result['sync_config']={k:v for k,v in settings(paths).items() if k!='expected_mailbox'}
+    from .bank_reconciliation import project
+    result['reconciliation']=project(index)
+    for b in banks:
+        ss=[s for s in sources if s['bank']==b['bank'] and s['kind']=='notification']
+        b['notification_count']=len(ss);b['parsed_notifications']=sum(bool(s['rows']) for s in ss)
+        b['last_updated_at']=max([s['parsed_at'] for s in sources if s['bank']==b['bank']],default=None)
+        b['unreconciled_count']=sum(e['bank']==b['bank'] and e['status'] not in ('confirmed','cancelled') for e in result['reconciliation']['events'])
     job=paths.state/'bank-history-job.json'
     if job.exists():check_path(job,False);result['job']=json.loads(job.read_text())
     return result
 
 def run(paths,action='scan',bank=None,client=None,metadata=None):
-    if action not in ('scan','reparse'):raise LedgerError('history_action_invalid')
+    if action not in ('scan','poll','reparse'):raise LedgerError('history_action_invalid')
     if bank and bank not in {p.key for p in PLUGINS}:raise LedgerError('history_bank_invalid')
     with FileLock(paths.state/'bank-history.lock'):
         index=load(paths);before=set(index['sources']);started=now();errors=0;seen=0;truncated=False
+        from .bank_sync import settings,due,added
+        config=settings(paths)
+        if action=='poll' and not due(index,config):return dict(skipped=True,reason='interval_not_due',ledger_writes=0)
+        checkpoint=None;checkpoint_at=None;incremental_ids=None
         write(paths.state/'bank-history-job.json',dict(status='running',pid=os.getpid(),started_at=started,action=action,bank=bank))
         if action=='reparse':
             entries=list(index['messages'].items())
@@ -165,12 +179,29 @@ def run(paths,action='scan',bank=None,client=None,metadata=None):
         else:
             from adapters.email.gmail import Gmail
             client=client or Gmail(paths.config/'gmail');page=None
+            if metadata is None:
+                profile=client.get('profile')
+                if config.get('expected_mailbox') and profile.get('emailAddress','').lower()!=config['expected_mailbox'].lower():raise LedgerError('gmail_mailbox_mismatch')
+                checkpoint=profile.get('historyId');checkpoint_at=started
+                if action=='poll' and index.get('gmail_cursor'):
+                    try:incremental_ids,checkpoint=added(client,index['gmail_cursor'])
+                    except Exception as exc:
+                        if getattr(exc,'category','')!='gmail_history_expired':raise
+                        # Full financial scan on expired cursor: never skip a gap.
+                        incremental_ids=None
             def items():
                 nonlocal page,truncated
                 if metadata is not None:
                     yield from metadata;return
+                if incremental_ids is not None:
+                    for mid in incremental_ids:
+                        if mid in index['messages'] and index['messages'][mid].get('status')!='failed':continue
+                        try:yield client.get('messages/'+mid,{'format':'metadata','metadataHeaders':['From','Subject','Date','Message-ID']})
+                        except Exception:yield dict(id=mid,metadata_error=True)
+                        time.sleep(.4)
+                    return
                 for _ in range(100):
-                    args={'maxResults':100,'q':'{對帳單 帳單 交易 轉帳 轉入 轉出 扣款 入帳 繳款 消費 匯款 帳務 statement transaction filename:eml}'}
+                    args={'maxResults':100,'q':'{對帳單 帳單 交易 轉帳 轉入 轉出 扣款 入帳 繳款 消費 匯款 帳務 statement transaction 刷退 退款 取消授權 授權取消 提款 提領 filename:eml}'}
                     if page:args['pageToken']=page
                     try:batch=client.get('messages',args)
                     except Exception:
@@ -206,6 +237,8 @@ def run(paths,action='scan',bank=None,client=None,metadata=None):
                         index['messages'][mid]=dict(sha256=blob(paths,raw,'.eml') if raw else None,received_at=meta.get('internalDate'),sources=[],status='failed',reason=getattr(exc,'category',type(exc).__name__))
                 write(root(paths)/'index.json',index)
                 time.sleep(.4)
+        if checkpoint and not errors and not truncated:
+            index['gmail_cursor']=checkpoint;index['cursor_at']=checkpoint_at
         active={s for item in index['messages'].values() for s in item.get('sources',[])}
         for key,s in index['sources'].items():s['active']=key in active
         reconcile_candidates(index)

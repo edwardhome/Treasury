@@ -34,7 +34,7 @@ class Gmail:
         finally:
             if os.path.exists(name):os.unlink(name)
     def get(self,path,params=None):
-        if not re.fullmatch(r'(profile|messages|messages/[A-Za-z0-9_-]+)',path):raise EmailError('gmail_query_path')
+        if not re.fullmatch(r'(profile|history|messages|messages/[A-Za-z0-9_-]+)',path):raise EmailError('gmail_query_path')
         for attempt in range(3):
             try:r=self.session.get('https://gmail.googleapis.com/gmail/v1/users/me/'+path,params=params,timeout=30)
             except Exception:raise EmailError('gmail_transport') from None
@@ -44,6 +44,7 @@ class Gmail:
                 except Exception:pass
             if limited:raise EmailError('gmail_rate_limited')
             if r.status_code in (429,500,502,503,504) and attempt<2:time.sleep(2**attempt);continue
+            if path=='history' and r.status_code==404:raise EmailError('gmail_history_expired')
             if r.status_code!=200:raise EmailError('gmail_query_rejected')
             try:data=r.json()
             except Exception:raise EmailError('gmail_response_invalid') from None

@@ -1,0 +1,13 @@
+[Unit]
+Description=Treasury readonly incremental financial mail sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/opt/treasury
+ExecStart=%h/.local/lib/treasury/gmail-venv/bin/python %h/.local/opt/treasury/scripts/bank_history.py poll
+UMask=0077
+Environment=PYTHONWARNINGS=ignore
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
