@@ -3,8 +3,11 @@ from .base import Bank
 class Taishin(Bank):
     key='taishin';label='台新銀行'
     aliases=('台新', 'Taishin');domains=('taishinbank.com.tw',)
-    parser_version='taishin-transfer-v2'
+    parser_version='taishin-transfer-v3'
     def parse(self,m,context):
+        from .atm import parse
+        atm=parse(super().parse(m,context),m)
+        if atm is not None:return atm
         from .notifications import patch
         return patch(self.parse_known(m,context),m)
     def parse_known(self,m,context):

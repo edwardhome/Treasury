@@ -65,3 +65,11 @@
 .bank-freshness-item h3{margin:0;font-size:16px}.bank-freshness-item .section-head{flex-wrap:wrap;gap:8px}
 .bank-balance-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border-bottom:1px solid var(--line);padding:10px 0}
 .bank-balance-row small{display:block;color:var(--muted);font-size:12px}.bank-balance-row p{grid-column:1/-1;margin:0}
+/* Account reconciliation: retain readable input targets on small screens. */
+.recon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px}
+.recon-account{min-width:0}.recon-account h2{font-size:1.2rem;overflow-wrap:anywhere}
+.recon-account label,.recon-grid input,.recon-grid select{min-width:0;max-width:100%}
+.recon-account .edit-grid label,#recon-account-form label,#recon-policy-form label{display:flex;flex-direction:column;gap:8px}
+.recon-account details{margin-top:16px}.recon-account input[type=checkbox]{min-height:20px;width:20px}
+.recon-account input,.recon-account select{min-height:44px}.recon-account .review-history{overflow-wrap:anywhere}
+@media(max-width:650px){.recon-grid{grid-template-columns:1fr}.recon-account .edit-grid{grid-template-columns:1fr}.recon-account .section-head{align-items:flex-start}}

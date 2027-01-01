@@ -2,7 +2,7 @@
 import hashlib
 import ipaddress
 import json
-import re,time
+import re,time,sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
 from .paths import Paths, check_path
@@ -37,6 +37,17 @@ class ReportViewer:
         return render(data).encode('utf-8')
     def read_model(self,target):
         parsed=urlsplit(target);query=parse_qs(parsed.query)
+        if parsed.path=='/v1/account-balances':
+            if query:return 400,'application/json',b'{"error":"unexpected_query"}'
+            from .account_reconciliation import model,read
+            from .review_editor import ReviewError
+            from .reconciliation_sources import load
+            try:
+                m=model(read(self.paths),load(self.paths),scope=self.scope_id)
+                data=dict(summary=m['summary'],freshness=m['freshness'])
+                return 200,'application/json',json.dumps(data,ensure_ascii=False).encode()
+            except (OSError,ValueError,LedgerError,sqlite3.Error,ReviewError):
+                return 503,'application/json',b'{"error":"reconciliation_unavailable"}'
         if parsed.path=='/v1/banks':
             if query:return 400,'application/json',b'{"error":"unexpected_query"}'
             from .storage import connect
@@ -195,7 +206,10 @@ def handler_for(viewer,host):
                 if self.headers.get('Content-Type','').split(';')[0]!='application/json':return error(415,'json_required')
                 raw=self.rfile.read(length)
                 if len(raw)!=length:return error(400,'invalid_length')
-            if self.path=='/v1/bank-history':
+            if self.path=='/v1/account-reconciliation':
+                from .account_reconciliation import response as reconcile_response
+                status,data=reconcile_response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw)
+            elif self.path=='/v1/bank-history':
                 from .bank_history_api import response as history_response
                 status,data=history_response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw)
             else:
@@ -208,7 +222,7 @@ def handler_for(viewer,host):
                 self.stream();return
             if not valid_host:
                 status,kind,body=400,'text/plain; charset=utf-8',b'Invalid host\n'
-            elif self.path in ('/v1/email/reviews','/v1/maintenance','/v1/bank-history'):
+            elif self.path in ('/v1/email/reviews','/v1/maintenance','/v1/bank-history','/v1/account-reconciliation'):
                 status,kind,body=self.reviews()
             else:status,kind,body=viewer.response(self.path,self.command)
             self.send_response(status)

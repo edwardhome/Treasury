@@ -138,3 +138,10 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 銀行快照的 `freshness` 提供銀行分組、各筆快照金額／基準日／來源、最近收信時間、最近存款對帳期別、存款／信用卡帳單與通知數，以及尚未更新餘額的原因。`last_successful_sync` 是整個金融信箱最近成功掃描時間，不是餘額更新日；失敗掃描不覆蓋此時間。收到信用卡帳單不代表已收到存款對帳單，解密成功不代表已擷取餘額。
 
 此唯讀摘要來自已保存來源，不觸發 Gmail 查詢或正式帳務寫入。首頁銀行區可展開查看，銀行資料覆蓋頁預設展開；未取得餘額或日期時保留缺值。私人歸屬匯出僅顯示該範圍快照，不讀取或嵌入全信箱統計、原信主旨、Message-ID 或帳號。既有匯入預覽與核對流程不變。
+
+## 帳戶餘額對帳
+
+`GET /v1/account-balances` 提供已涵蓋範圍的確認／推算現金、欠款、淨額與缺基準清單。
+`/v1/account-reconciliation` 使用既有編輯金鑰與同源保護，支援讀取、預覽、草稿、批次確認、修訂／撤銷、政策及郵件帳戶對應。
+確認需帶預覽 token 與冪等 request_id；每次操作回傳 `formal_ledger_writes: 0`。
+完整欄位與儲存／回復說明見 [帳戶對帳](ACCOUNT-RECONCILIATION.md)。

@@ -137,3 +137,6 @@ bank-preview.env
 *.password
 bank-history/
 fin05/
+
+# Isolated review-store migration, not a financial ledger migration.
+!/migrations/reconciliation_001.sql
