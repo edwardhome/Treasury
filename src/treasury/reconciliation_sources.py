@@ -169,7 +169,7 @@ def load(paths):
         if matched and delta is not None and Decimal(matched[0])==Decimal(delta) and matched[1]==r['date']:continue
         possible=bool(matched) or any(x.get('date')==r['date'] and x.get('delta')==delta
             and not (x.get('reference') and r.get('reference')) for x in flows.get(a['id'],[]) if x.get('rank')==3)
-        effective=bool(delta is not None and r.get('reference') and r['status'] not in ('pending','conflict','cancelled')
+        effective=bool(delta is not None and r.get('candidate_id') and r['status'] not in ('pending','conflict','cancelled')
                        and r.get('match_status') not in ('possible_overlap','conflict') and not possible)
         # Missing explicit posting time keeps boundary-day rows pending.
         identity=fingerprint([owner,acct,r['currency'],r.get('reference') or r['candidate_id'],

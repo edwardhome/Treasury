@@ -217,7 +217,8 @@ def project(a, versions, flows, cutoff, p):
     return dict(account=a, confirmed=previous['actual'] if previous else None,
                 confirmed_at=previous['cutoff'] if previous else None,
                 estimate=text(amount(previous['actual']) + delta) if previous else None,
-                balance_state='missing' if not previous else 'estimated' if included else 'confirmed',
+                balance_state='missing' if not previous else 'estimated' if instant(cutoff)>instant(previous['cutoff']) else 'confirmed',
+                source_status='partial' if flows else 'manual_only',
                 history=rows, flows=included, pending=pending,
                 last_transaction=max((f.get('at') or f.get('date') for f in flows if f.get('at') or f.get('date')), default=None))
 

@@ -194,6 +194,14 @@ class SourceBridgeTests(unittest.TestCase):
         self.assertEqual(s['flows'][A['id']][0]['delta'],'-20')
         self.assertEqual(self.db.total_changes,before)
         self.assertEqual(bank_load(self.paths).get('bindings',{}),{})
+        # A unique source row is usable provisionally without a broker-style ID.
+        i['sources']['s1']['rows'][0]['reference']=None
+        write(root(self.paths)/'index.json',i)
+        self.assertEqual(load(self.paths)['coverage']['effective'],1)
+        # Ambiguous same-day equal-amount notices remain pending, never merged.
+        i['sources']['s1']['rows'][0]['match_status']='possible_overlap'
+        write(root(self.paths)/'index.json',i)
+        self.assertEqual(load(self.paths)['coverage']['effective'],0)
     def test_candidate_snapshot_never_becomes_anchor(self):
         from treasury.reconciliation_sources import load
         p=self.paths.imports/'balance-preview.json'
