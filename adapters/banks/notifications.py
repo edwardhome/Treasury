@@ -31,6 +31,20 @@ def patch(result,m):
     outcome=value(t,'交易結果','轉帳結果')
     if outcome and re.search(r'失敗|拒絕',outcome):return result
     if re.search(r'交易失敗|扣款失敗|交易拒絕|declined',subject,re.I):return result
+    if result['bank']=='taishin' and '外幣轉帳/換匯交易成功通知' in subject:
+        outgoing=make(value(t,'交易時間'),value(t,'轉出金額'),value(t,'轉出帳號'),'bank_fx_notification','out')
+        incoming=make(value(t,'交易時間'),value(t,'轉入金額'),value(t,'轉入帳號'),'bank_fx_notification','in')
+        if outgoing and incoming:
+            for r in (outgoing,incoming):r.update(reference=value(t,'交易序號'),transfer_reference=value(t,'交易序號'),classification='currency_exchange')
+            result.update(rows=[outgoing,incoming],status='provisional',reason='forwarded_source_requires_review',product='bank')
+        return result
+    if result['bank']=='taishin' and '台新Pay' in subject and '交易成功' in subject:
+        tool=value(t,'支付工具') or ''
+        kind='card_authorization' if '信用卡' in tool else 'bank_payment_notification' if '帳戶' in tool else None
+        item=make(value(t,'交易時間'),value(t,'交易金額'),None,kind,'out') if kind else None
+        if item:
+            item['reference']=value(t,'訂單編號');result.update(rows=[item],status='provisional',reason='forwarded_source_requires_review',product='card' if kind.startswith('card_') else 'bank')
+        return result
     if re.search(r'取消授權|授權取消',subject):event='card_authorization_cancel';direction='none'
     elif re.search(r'刷退|退款',subject):event='card_refund';direction='in'
     elif re.search(r'信用卡.*繳款.*(?:入帳|成功)',subject):event='card_payment';direction='in'
