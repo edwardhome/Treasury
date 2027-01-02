@@ -27,7 +27,7 @@
 
 獨立隨機密碼放 `~/.config/treasury/backup.key`，目錄 0700、檔案 0600。另在獨立裝置保管復原金鑰；遺失金鑰不能還原。需 Git、GnuPG、SSH。金鑰不寫入命令參數、日誌或 Git。
 
-每次使用 SQLite backup API 一致副本，另以 backup API 保存歷史成交與人工核對資料庫，收集附件清單、匯入證據與允許的私人設定，再以 GPG AES256 加密。私人暫存明文完成後清除。OAuth Token、券商憑證、備份金鑰不封裝。每份先隔離解密，驗證 SQLite、帳本投影及私人檔案摘要，再推送並核對 NAS commit。
+每次使用 SQLite backup API 一致副本，另以 backup API 保存歷史成交、人工核對及帳戶對帳資料庫（含 `reviews/reconciliation.sqlite3`），收集附件清單、匯入證據與允許的私人設定，再以 GPG AES256 加密。私人暫存明文完成後清除。OAuth Token、券商憑證、備份金鑰不封裝。每份先隔離解密，驗證 SQLite、帳本投影及私人檔案摘要，再推送並核對 NAS commit。
 
 NAS Git 僅包含 `snapshot.tar.gz.gpg` 與不含帳務的 `backup-info.json`。成功後本機保留七份自動密文，不刪既有手動備份；NAS Git 保留全部歷史。密文差異不易壓縮，容量隨每日完整備份增加，需定期查看容量。這不是防刪除保管；需要時另由 NAS 管理者安排快照或離線副本。
 
@@ -35,7 +35,7 @@ NAS Git 僅包含 `snapshot.tar.gz.gpg` 與不含帳務的 `backup-info.json`。
 python3 scripts/backup_treasury.py --verify-remote
 ```
 
-上述命令重新 clone NAS 最新備份，解密並隔離還原驗證，不覆蓋正式庫。災難復原時先在私人目錄 clone NAS，再以 `gpg --output bundle.tar.gz --decrypt snapshot.tar.gz.gpg` 透過互動提示輸入金鑰；安全解開後依 [還原流程](RECOVERY.md) 將 `bundle` 還原到全新目錄，`auxiliary/history`、`auxiliary/reviews` 分別複製回資料目錄的 `history`、`reviews`；`imports`、`config` 另複製回私人位置並保持權限。重建 OAuth／券商憑證、核對報表後才切換正式資料，禁止直接覆蓋仍有新交易的帳本。
+上述命令重新 clone NAS 最新備份，先核對密文摘要，再解密並隔離還原驗證，不覆蓋正式庫；結果包含 NAS commit 與備份建立時間。災難復原時先在私人目錄 clone NAS，再以 `gpg --output bundle.tar.gz --decrypt snapshot.tar.gz.gpg` 透過互動提示輸入金鑰；安全解開後依 [還原流程](RECOVERY.md) 將 `bundle` 還原到全新目錄，`auxiliary/history`、`auxiliary/reviews` 分別複製回資料目錄的 `history`、`reviews`；`imports`、`config` 另複製回私人位置並保持權限。重建 OAuth／券商憑證、核對報表後才切換正式資料，禁止直接覆蓋仍有新交易的帳本。
 
 ## 每日與分鐘口徑
 
@@ -66,3 +66,11 @@ Gmail ID、原信 Message-ID／內容摘要及交易識別分層去重。授權�
 ## 回滾
 
 停止本輪新增的三個 timer/service，保留原有玉山、行情、網頁及其他服務。程式回到前版後只重啟 Treasury 行情／網頁。無結構遷移，估值、快照及郵件證據可保留；不要為回滾程式把正式帳本覆蓋成舊備份。
+
+## 備份失敗診斷
+
+`backup-status.json` 與服務日誌會記錄 `diagnostic`：固定的程式／操作階段、退出碼、signal、耗時、逾時秒數、錯誤輸出長度與固定原因分類。可區分 DNS、連線拒絕／中斷、認證、主機金鑰、權限、磁碟／配額、分支分歧、遠端解包、程序遭終止及記憶體不足。
+
+**不記錄原始 stdout/stderr、命令參數、環境變數、URL、路徑或金鑰內容。** 無法辨識的錯誤只標 `unclassified_process_failure`，不直接回寫可能含敏感資料的文字。歷史失敗若原先未記錄詳細輸出，無法事後還原原因。
+
+重試由既有備份服務執行；成功後再執行 `--verify-remote`，確認真正從 NAS 下載的備份可以隔離還原。驗證成功時會保留 `remote_verified`、`remote_restored`、`integrity`、`projection_identical` 與輔助資料庫數量；不代表可省略異地保管解密金鑰。
