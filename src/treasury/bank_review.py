@@ -30,10 +30,18 @@ def apply_settlements(state,report):
         if r['status']=='received' and r['source_version']==group_version(g) and g['active']:
             g.update(status='本人確認已入帳',remaining='0',received=g['amount'],bank_verification_due=False,manually_received=True)
         elif r['status']=='received':
-            g.update(status='交割資料已更新，請重新審核',manual_conflict=True)
+            if r.get('bank_balance_confirmation_id'):
+                # A separately confirmed bank balance already includes the old
+                # receipt. A broker revision can reopen only the difference.
+                received=R.amount(r['amount']);formal=R.amount(g['received'])
+                if abs(formal)>abs(received):received=formal
+                remaining=R.amount(g['amount'])-received
+                g.update(received=R.text(received),remaining=R.text(remaining),bank_verification_due=bool(remaining and g['evidence']['due_date']<=report['as_of']))
+                g.update(status='交割資料更新，僅差額待核' if remaining else '銀行已確認入帳；券商資料更新',manual_conflict=bool(remaining))
+            else:g.update(status='交割資料已更新，請重新審核',manual_conflict=True)
     report['receivable']=R.text(sum((R.amount(g['remaining']) for g in report['groups'] if g['active'] and R.amount(g['remaining'])>0),R.amount('0')))
     report['bank_verification_count']=sum(g['bank_verification_due'] for g in report['groups'])
-    report['note']='可由本人確認交割已入帳；這只核銷待交割狀態，不會自動加減銀行餘額。銀行餘額應包含已入帳款項。'
+    report['note']='確認交割時可一併核對入帳銀行的目前實際餘額；銀行餘額採取代舊值，不重複加款。若只標記入帳，銀行餘額不會更新。'
     return report
 
 
@@ -59,7 +67,7 @@ def listing(paths,state=None,source=None):
             actual=candidate['amount'];as_of=candidate['date']+('T'+candidate['time']+':00+08:00' if candidate.get('time') else '')
             basis='原有餘額快照'
         last=row['history'][-1] if row['history'] else None
-        balances.append(dict(id=a['id'],label=a['label'],owner_id=a['owner_id'],currency=a['currency'],amount=actual,
+        balances.append(dict(id=a['id'],label=a['label'],institution=candidate['institution'] if candidate else None,owner_id=a['owner_id'],currency=a['currency'],amount=actual,
             basis=basis if actual is not None else '尚無餘額',as_of=as_of,kind='帳面餘額',
             reviewed=bool(last and not row['flows'] and actual==row['confirmed']),reviewed_at=last['recorded_at'] if last else None,
             pending_differences=sum(h['difference_state']=='pending' for h in row['history']),pending_flows=len(row['pending'])))
@@ -70,6 +78,18 @@ def listing(paths,state=None,source=None):
     finally:db.close()
     versions=[dict(group_key=g['group_key'],version=group_version(g),remaining=g['remaining'],active=g['active']) for g in settlements['groups']]
     apply_settlements(state,settlements)
+    for g in settlements['groups']:
+        g['bank_choices']=[]
+        for a in balances:
+            if a['owner_id']!=g['scope'] or a['currency']!=g['currency']:continue
+            # A dated older snapshot permits a suggestion, never an automatic
+            # confirmation. Same-day ordering and already-posted cash are unknown.
+            safe=(a['amount'] is not None and a['as_of'] and a['as_of'][:10]<g['evidence']['due_date']
+                  and R.amount(g['review_base']['received'])==0)
+            suggested=R.text(R.amount(a['amount'])+R.amount(g['review_base']['remaining'])) if safe else None
+            g['bank_choices'].append(dict(id=a['id'],label=a['label'],institution=a['institution'],amount=a['amount'],as_of=a['as_of'],suggested=suggested))
+        previous=next((r for r in reversed(state['settlements']) if r.get('broker_account_id')==g['account_id'] and r.get('bank_account_key')),None)
+        g['suggested_bank_key']=previous['bank_account_key'] if previous and any(a['id']==previous['bank_account_key'] for a in g['bank_choices']) else None
     # Ignore rendering timestamps, but include every value the user is approving.
     version=fingerprint([R.token(state,source),balances,versions])
     return dict(balances=balances,settlements=settlements,token=version,version=state['version'],formal_ledger_writes=0)
@@ -95,12 +115,35 @@ def save_settlement(db,view,body,state):
     if body.get('status') not in ('received','pending'):raise ReviewError('invalid_status')
     g=next((g for g in view['settlements']['groups'] if g['group_key']==body.get('group_key')),None)
     if not g or not g['active']:raise ReviewError('settlement_not_available')
-    if body['status']=='received' and R.amount(g['remaining'])==0:raise ReviewError('settlement_already_received',409)
+    update=body.get('balance_update');old=g.get('manual_review',{})
+    if body['status']=='received' and R.amount(g['remaining'])==0 and not (update and g.get('manually_received')):
+        raise ReviewError('settlement_already_received',409)
     if body['status']=='pending' and not g.get('manually_received'):raise ReviewError('settlement_not_manual')
+    if update and body['status']!='received':raise ReviewError('invalid_request')
+    rows=None
     row=dict(group_key=g['group_key'],source_version=group_version(g),status=body['status'],amount=g['amount'],
-             owner_id=g['scope'],recorded_at=R.now(),actor='local-editor',version=state['version']+1,
-             note='本人確認銀行已入帳；不自動加減銀行餘額' if body['status']=='received' else '本人撤回入帳確認')
+             owner_id=g['scope'],broker_account_id=g['account_id'],recorded_at=R.now(),actor='local-editor',version=state['version']+1,
+             note='本人確認銀行已入帳；未連動銀行餘額' if body['status']=='received' else '本人撤回入帳狀態；人工確認銀行餘額保留')
+    if update:
+        if not isinstance(update,dict) or set(update)!={'account_key','actual'}:raise ReviewError('invalid_request')
+        if old.get('bank_balance_confirmation_id') and old['source_version']==group_version(g):raise ReviewError('settlement_balance_already_updated',409)
+        a=next((a for a in view['balances'] if a['id']==update['account_key']),None)
+        if not a or a['owner_id']!=g['scope'] or a['currency']!=g['currency']:raise ReviewError('settlement_bank_mismatch')
+        actual=R.text(R.amount(update['actual']));cutoff=R.now()
+        r=dict(account_key=a['id'],actual=actual,cutoff=cutoff,action='hold',note='本人確認交割已入帳及目前實際銀行餘額；取代舊值，不重複加款')
+        same=next((v for v in R.active_versions(state['versions']) if v['account_key']==a['id'] and v['cutoff']==cutoff),None)
+        if same:r['revise']=same['confirmation_id']
+        rows=[r]
+        row.update(bank_account_key=a['id'],bank_label=((a['institution']+' · ') if a['institution'] else '')+a['label'],
+                   bank_balance_confirmation_id=r.get('revise') or body['request_id']+'-0',bank_balance_before=a['amount'],
+                   bank_balance_actual=actual,note=r['note'])
+    elif old.get('bank_balance_confirmation_id'):
+        # Revoking a status must not silently subtract money from a separately
+        # confirmed actual bank balance, including after later bank reviews.
+        for key in ('bank_account_key','bank_label','bank_balance_confirmation_id','bank_balance_before','bank_balance_actual'):
+            row[key]=old[key]
     db.execute('INSERT INTO reconciliation_settlements(payload) VALUES(?)',(json.dumps(row,ensure_ascii=False),))
+    return rows
 
 
 def overlay_balances(paths,preview,scope,on=None):

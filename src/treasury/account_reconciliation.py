@@ -358,7 +358,7 @@ def handle(paths, method, raw=b''):
                     for row in confirmation_rows:
                         old=next((r for r in active_versions(state['versions']) if r['account_key']==row['account_key'] and r['cutoff']==row['cutoff']),None)
                         if old:row['revise']=old['confirmation_id']
-                else:save_settlement(db,view,body,state)
+                else:confirmation_rows=save_settlement(db,view,body,state)
             elif action == 'confirm':
                 if body.get('token') != token(state, source):
                     raise ReviewError('reconciliation_conflict',409)
@@ -369,7 +369,7 @@ def handle(paths, method, raw=b''):
                     raise ReviewError('no_actual_values')
                 for i,r in enumerate(p['rows']):
                     r = dict(r, confirmation_id=r['revise'] or request_id+'-'+str(i),
-                             recorded_at=now(), actor='local-editor', source='manual_bank_review' if action=='bank_approve' else 'manual_actual',
+                             recorded_at=now(), actor='local-editor', source='manual_bank_review' if action=='bank_approve' else 'manual_settlement_balance' if action=='bank_settlement' else 'manual_actual',
                              version=state['version']+1)
                     db.execute('INSERT INTO reconciliation_versions(confirmation_id,payload) VALUES(?,?)',
                                (r['confirmation_id'],json.dumps(r,ensure_ascii=False)))

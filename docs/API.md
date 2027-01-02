@@ -152,7 +152,7 @@ A contract may supply `liability_category`; otherwise card journal IDs, legacy p
 `PUT /v1/bank-review` 共用同源 Origin、Bearer、JSON 與請求大小限制：
 
 - `action: bank_approve`、`accounts: [{id, actual?}]`：省略 actual 代表本人確認 GET 顯示值；actual 必須為十進位字串，空值不接受。時間使用伺服器現在時間。
-- `action: bank_settlement`、`group_key`、`status: received|pending`：確認／撤回人工交割狀態。核銷報表待交割淨額，不建立銀行交易。
+- `action: bank_settlement`、`group_key`、`status: received|pending`：確認／撤回人工交割狀態。核銷報表待交割淨額，不建立銀行交易。可加 `balance_update: {account_key, actual}` 同時提交目前實際銀行餘額（十進位字串），以新基準取代舊值。兩者原子提交、同歸屬同幣別檢查，重送不重加；已連動的同版本款項不重複提交。GET 會提供銀行 institution、可選 bank_choices 及保守的 suggested 試算，須本人核實。
 - 兩者都須 `token` 與 `request_id`；重送相同內容回傳原結果，來源已變回傳 409。回傳 `formal_ledger_writes: 0`。
 
 核對後重新 GET `/v1/banks`、`/v1/portfolio` 即可取得銀行餘額及總資產。新確認寫入私有覆核庫 schema 2，正式帳本無遷移；讀取、發布報表及部署不會替使用者確認。

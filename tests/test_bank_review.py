@@ -111,6 +111,43 @@ class BankReviewTests(unittest.TestCase):
         db=sqlite3.connect(str(backups[0]));self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],1);db.close()
         from treasury.reconciliation_store import verify
         self.assertEqual(verify(R.dbpath(self.paths))['integrity'],'ok')
+    def test_linked_receipt_updates_bank_and_total_atomically_once(self):
+        body=self.body(action='bank_settlement',group_key='synthetic-group',status='received',balance_update=dict(account_key=A['id'],actual='1200'))
+        self.call(body);self.call(body)
+        view=self.view();self.assertEqual(view['balances'][0]['amount'],'1200');self.assertTrue(view['balances'][0]['reviewed'])
+        self.assertEqual(view['settlements']['receivable'],'0');self.assertEqual(len(R.read(self.paths)['versions']),1)
+        self.assertEqual(load_preview(self.paths,'all')['scenarios']['bank_only'],'1200')
+        self.assertEqual(hashlib.sha256(self.paths.db.read_bytes()).hexdigest(),self.original)
+        self.receive('pending');self.assertEqual(self.view()['balances'][0]['amount'],'1200')
+        self.assertEqual(self.view()['settlements']['receivable'],'200')
+
+    def test_status_only_receipt_can_be_linked_later_without_adding_again(self):
+        self.receive();self.call(self.body(action='bank_settlement',group_key='synthetic-group',status='received',balance_update=dict(account_key=A['id'],actual='1200')))
+        self.assertEqual(self.view()['balances'][0]['amount'],'1200')
+        with self.assertRaises(R.ReviewError):self.call(self.body(action='bank_settlement',group_key='synthetic-group',status='received',balance_update=dict(account_key=A['id'],actual='1400')))
+        self.assertEqual(len(R.read(self.paths)['versions']),1)
+
+    def test_invalid_bank_update_rolls_back_receipt_and_owner(self):
+        other=definition('other','another','book','另一歸屬');self.source['accounts'].append(other)
+        for actual,key in [('',A['id']),('10',other['id']),('10','unknown'),(12,A['id'])]:
+            with self.assertRaises(R.ReviewError):self.call(self.body(action='bank_settlement',group_key='synthetic-group',status='received',balance_update=dict(account_key=key,actual=actual)))
+            self.assertEqual(R.read(self.paths)['settlements'],[]);self.assertEqual(R.read(self.paths)['versions'],[])
+        self.call(self.body(action='bank_settlement',group_key='synthetic-group',status='received',balance_update=dict(account_key=A['id'],actual='0')))
+        self.assertEqual(self.view()['balances'][0]['amount'],'0')
+
+    def test_settlement_suggestion_requires_older_baseline_and_no_formal_receipt(self):
+        choices=self.view()['settlements']['groups'][0]['bank_choices'];self.assertEqual(choices[0]['suggested'],'1200')
+        self.observations[0]['date']=NOW[:10];self.write_preview();self.assertIsNone(self.view()['settlements']['groups'][0]['bank_choices'][0]['suggested'])
+        self.observations[0]['date']='2020-03-01';self.write_preview();self.settlement['groups'][0]['received']='50'
+        self.assertIsNone(self.view()['settlements']['groups'][0]['bank_choices'][0]['suggested'])
+
+    def test_broker_revision_after_linked_balance_only_reopens_difference(self):
+        self.call(self.body(action='bank_settlement',group_key='synthetic-group',status='received',balance_update=dict(account_key=A['id'],actual='1200')))
+        self.settlement['groups'][0].update(record_id='revised',amount='210',remaining='210')
+        v=self.view();self.assertEqual(v['settlements']['receivable'],'10');self.assertEqual(v['balances'][0]['amount'],'1200')
+        self.call(self.body(action='bank_settlement',group_key='synthetic-group',status='received',balance_update=dict(account_key=A['id'],actual='1210')))
+        self.assertEqual(self.view()['settlements']['receivable'],'0');self.assertEqual(self.view()['balances'][0]['amount'],'1210')
+
     def test_auth_scope_and_readonly_access(self):
         key='synthetic-bank-editor-key-123456789';(self.paths.config/'editor.key').write_text(key)
         self.assertEqual(B.response(self.paths,'all','GET','wrong')[0],401)

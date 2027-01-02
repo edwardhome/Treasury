@@ -82,3 +82,32 @@
 .bank-review-amount{font-size:28px;font-variant-numeric:tabular-nums;margin-top:14px}
 .bank-review-account input:not([type=checkbox]){width:100%;margin:8px 0;padding:12px}
 .bank-review-account button{min-height:44px}.bank-review-account .context{overflow-wrap:anywhere}
+
+/* Institution identity is separate from gain/loss and review status colors. */
+.bank-brand-neutral{--bank-color:#a9b6c6;--bank-tint:#a9b6c610}
+.bank-brand-fubon{--bank-color:#54b9ef;--bank-tint:#54b9ef12}
+.bank-brand-taishin{--bank-color:#ff778f;--bank-tint:#ff778f12}
+.bank-brand-esun{--bank-color:#53cbbb;--bank-tint:#53cbbb12}
+.bank-brand-sinopac{--bank-color:#e58fa6;--bank-tint:#e58fa612}
+.bank-brand-hsbc{--bank-color:#ff7474;--bank-tint:#ff747412}
+.bank-brand-dbs{--bank-color:#f28b80;--bank-tint:#f28b8012}
+.bank-brand-line{--bank-color:#66dc7e;--bank-tint:#66dc7e12}
+.bank-brand-ctbc{--bank-color:#4ec3aa;--bank-tint:#4ec3aa12}
+.bank-brand-post{--bank-color:#a4d579;--bank-tint:#a4d57912}
+.bank-brand-rakuten{--bank-color:#f18296;--bank-tint:#f1829612}
+.bank-brand-cathay{--bank-color:#80cd85;--bank-tint:#80cd8512}
+.bank-brand-mega{--bank-color:#b5a0e8;--bank-tint:#b5a0e812}
+.bank-brand-first{--bank-color:#69c1a5;--bank-tint:#69c1a512}
+.bank-brand-coop{--bank-color:#83c6b1;--bank-tint:#83c6b112}
+.bank-brand-land{--bank-color:#e9be78;--bank-tint:#e9be7812}
+.bank-brand-chb{--bank-color:#e5ac80;--bank-tint:#e5ac8012}
+.bank-brand-hua{--bank-color:#e291a8;--bank-tint:#e291a812}
+.bank-brand-bot{--bank-color:#ce99dc;--bank-tint:#ce99dc12}
+.bank-branded{border-top:3px solid var(--bank-color);background:linear-gradient(150deg,var(--bank-tint),transparent 55%),var(--panel)}
+.bank-identity{display:inline-flex;gap:10px;align-items:center;min-width:0;max-width:100%;vertical-align:middle;color:var(--text)}
+.bank-identity>span:last-child{min-width:0;overflow-wrap:anywhere}
+.bank-monogram{display:inline-flex;align-items:center;justify-content:center;flex:0 0 38px;height:38px;border-radius:11px;background:var(--bank-tint);border:1px solid var(--bank-color);color:var(--bank-color);font-size:12px;line-height:1;font-weight:700;letter-spacing:0}
+.bank-branded>.section-head{flex-wrap:wrap}.bank-branded>.section-head h3{font-size:16px;flex:1 1 140px;min-width:0}
+
+.bank-settlement-form{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.bank-settlement-form label{display:block;margin:12px 0}.bank-settlement-form input,.bank-settlement-form select{display:block;width:100%;min-width:0;max-width:100%;padding:12px;margin-top:8px;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;font:inherit}
