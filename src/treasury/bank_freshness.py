@@ -36,7 +36,9 @@ def project(paths, scope, observations):
     index=load(paths)
     sources=[s for s in index['sources'].values() if s.get('active',True)]
     for s in sources:
-        if s['bank'] in LABELS:bank(s['bank'],LABELS[s['bank']])
+        # Card mail alone does not establish a deposit account. Existing bank
+        # observations still retain their institution's separate card counts.
+        if s.get('product')=='bank' and s['bank'] in LABELS:bank(s['bank'],LABELS[s['bank']])
     for key,b in banks.items():
         ss=[s for s in sources if s['bank']==key]
         statements=[s for s in ss if s.get('kind')=='statement']

@@ -7,7 +7,7 @@ from .model import day,text
 from .sync_core import LedgerError
 KINDS={'bank_source','bank_observation','bank_cash'}
 FIELDS=('date','direction','amount','summary','counterparty','balance','opening','closing','interest','fee')
-CATALOG=[('玉山銀行','存款'),('台新銀行','薪轉戶'),('台北富邦銀行','交割戶'),('永豐銀行','存款'),('匯豐銀行','產品待辨識'),('LINE Bank','零用錢帳戶'),('郵局','存款'),('中信銀行','存款'),('樂天銀行','存款'),('永豐銀行','信用卡'),('星展銀行','信用卡'),('玉山銀行','信用卡')]
+CATALOG=[('玉山銀行','存款'),('台新銀行','薪轉戶'),('台北富邦銀行','交割戶'),('永豐銀行','存款'),('匯豐銀行','產品待辨識'),('LINE Bank','零用錢帳戶'),('郵局','存款'),('中信銀行','存款'),('樂天銀行','存款')]
 
 def fingerprint(r):return digest([r['account_id'],r['date'],r['direction'],r['currency'],text(money(r['amount'])),' '.join(r.get('summary','').split())])
 def normalize(source,owner,aid=None):

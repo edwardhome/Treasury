@@ -31,9 +31,15 @@ class FreshnessTests(unittest.TestCase):
 
     def test_credit_card_statement_is_not_a_deposit_balance(self):
         with patch('treasury.bank_freshness.load',return_value=self.index):r=project(self.paths,'all',[self.bank])
-        card=next(b for b in r['banks'] if b['bank']=='taishin')
-        self.assertEqual(card['balances'],[]);self.assertEqual(card['deposit_statements'],0)
-        self.assertIsNone(card['last_statement_period']);self.assertIn('只有信用卡',card['reason'])
+        self.assertNotIn('taishin',[b['bank'] for b in r['banks']])
+        self.assertIn('card',self.index['sources'])  # Source remains available to CARD.
+        with patch('treasury.bank_freshness.load',return_value=self.index):
+            known=project(self.paths,'all',[dict(self.bank,institution='台新銀行')])
+        card=next(b for b in known['banks'] if b['bank']=='taishin')
+        self.assertEqual(card['card_statements'],1);self.assertEqual(card['deposit_statements'],0)
+        self.assertEqual(len(card['balances']),1)
+        from treasury.bank import CATALOG
+        self.assertFalse(any(product=='信用卡' for _,product in CATALOG))
 
     def test_other_scope_does_not_read_global_mail(self):
         with patch('treasury.bank_freshness.load',side_effect=AssertionError('global mail must not be read')):
