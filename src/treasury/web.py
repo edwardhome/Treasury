@@ -59,6 +59,9 @@ class ReportViewer:
                 data=coverage(db,self.scope_id,today(),previews(self.paths))
                 from .settlements import report as settlement_report
                 data['settlements']=settlement_report(db,self.scope_id,today())
+                from .bank_review import apply_settlements
+                from .account_reconciliation import read
+                apply_settlements(read(self.paths),data['settlements'])
                 from .balance_observations import load_preview
                 data['balance_preview']=load_preview(self.paths,self.scope_id)
                 from .balance_observations import settlement_scenarios
@@ -206,7 +209,10 @@ def handler_for(viewer,host):
                 if self.headers.get('Content-Type','').split(';')[0]!='application/json':return error(415,'json_required')
                 raw=self.rfile.read(length)
                 if len(raw)!=length:return error(400,'invalid_length')
-            if self.path=='/v1/account-reconciliation':
+            if self.path=='/v1/bank-review':
+                from .bank_review import response as bank_review_response
+                status,data=bank_review_response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw)
+            elif self.path=='/v1/account-reconciliation':
                 from .account_reconciliation import response as reconcile_response
                 status,data=reconcile_response(viewer.paths,viewer.scope_id,self.command,self.headers.get('Authorization'),raw)
             elif self.path=='/v1/bank-history':
@@ -222,7 +228,7 @@ def handler_for(viewer,host):
                 self.stream();return
             if not valid_host:
                 status,kind,body=400,'text/plain; charset=utf-8',b'Invalid host\n'
-            elif self.path in ('/v1/email/reviews','/v1/maintenance','/v1/bank-history','/v1/account-reconciliation'):
+            elif self.path in ('/v1/email/reviews','/v1/maintenance','/v1/bank-history','/v1/account-reconciliation','/v1/bank-review'):
                 status,kind,body=self.reviews()
             else:status,kind,body=viewer.response(self.path,self.command)
             self.send_response(status)

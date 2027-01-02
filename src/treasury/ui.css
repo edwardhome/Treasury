@@ -73,3 +73,12 @@
 .recon-account details{margin-top:16px}.recon-account input[type=checkbox]{min-height:20px;width:20px}
 .recon-account input,.recon-account select{min-height:44px}.recon-account .review-history{overflow-wrap:anywhere}
 @media(max-width:650px){.recon-grid{grid-template-columns:1fr}.recon-account .edit-grid{grid-template-columns:1fr}.recon-account .section-head{align-items:flex-start}}
+
+/* Compact bank review cards keep the approval action beside its amount. */
+.bank-review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.bank-review-account{padding:20px;border:1px solid var(--border,#343b43);border-radius:14px;min-width:0}
+.bank-review-account h3{margin:0}.bank-review-account .section-head{align-items:center;gap:12px}
+.bank-review-account label{display:block}.bank-review-account input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+.bank-review-amount{font-size:28px;font-variant-numeric:tabular-nums;margin-top:14px}
+.bank-review-account input:not([type=checkbox]){width:100%;margin:8px 0;padding:12px}
+.bank-review-account button{min-height:44px}.bank-review-account .context{overflow-wrap:anywhere}

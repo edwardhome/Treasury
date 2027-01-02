@@ -87,7 +87,7 @@ def account(raw):
 
 
 def empty():
-    return dict(version=0, accounts=[], versions=[], bindings=[], draft=[], policy=dict(DEFAULT_POLICY))
+    return dict(version=0, accounts=[], versions=[], bindings=[], settlements=[], draft=[], policy=dict(DEFAULT_POLICY))
 
 
 def dbpath(paths):
@@ -107,13 +107,15 @@ def read(paths, db=None):
             return read(paths, conn)
         finally:
             conn.close()
-    if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+    schema=db.execute('PRAGMA user_version').fetchone()[0]
+    if schema not in (1,2):
         raise ReviewError('reconciliation_version_unsupported')
     def one(table, default):
         row = db.execute('SELECT payload FROM ' + table + ' WHERE id=1').fetchone()
         return json.loads(row[0]) if row else default
     return dict(version=db.execute('SELECT version FROM reconciliation_meta').fetchone()[0],
                 accounts=[json.loads(r[0]) for r in db.execute('SELECT payload FROM reconciliation_accounts ORDER BY id')],
+                settlements=[json.loads(r[0]) for r in db.execute('SELECT payload FROM reconciliation_settlements ORDER BY seq')] if schema>=2 else [],
                 bindings=[json.loads(r[0]) for r in db.execute('SELECT payload FROM reconciliation_bindings ORDER BY id')],
                 versions=[json.loads(r[0]) for r in db.execute('SELECT payload FROM reconciliation_versions ORDER BY seq')],
                 draft=one('reconciliation_draft', []), policy=one('reconciliation_policy', dict(DEFAULT_POLICY)))
@@ -145,6 +147,9 @@ def writable(paths):
             db.backup(backup)
         finally:
             backup.close()
+    if db.execute('PRAGMA user_version').fetchone()[0]==1:
+        sql=Path(__file__).resolve().parents[2]/'migrations'/'reconciliation_002.sql'
+        db.executescript('BEGIN IMMEDIATE;\n'+sql.read_text()+'\nCOMMIT;')
     return db
 
 
@@ -327,7 +332,7 @@ def handle(paths, method, raw=b''):
     action = body.get('action')
     if action == 'preview':
         return preview(read(paths), load(paths), body.get('rows'))
-    if action not in ('confirm', 'draft', 'account', 'policy', 'bind'):
+    if action not in ('confirm', 'draft', 'account', 'policy', 'bind', 'bank_approve', 'bank_settlement'):
         raise ReviewError('invalid_action')
     request_id = body.get('request_id')
     if not isinstance(request_id,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{16,80}',request_id):
@@ -342,15 +347,29 @@ def handle(paths, method, raw=b''):
                     raise ReviewError('idempotency_conflict',409)
                 return json.loads(old[1])
             state, source = read(paths,db), load(paths)
-            if action == 'confirm':
+            confirmation_rows=None
+            if action in ('bank_approve','bank_settlement'):
+                from .bank_review import listing,approval_rows,save_settlement
+                view=listing(paths,state,source)
+                if body.get('token')!=view['token']:
+                    raise ReviewError('reconciliation_conflict',409)
+                if action=='bank_approve':
+                    confirmation_rows=approval_rows(view,body)
+                    for row in confirmation_rows:
+                        old=next((r for r in active_versions(state['versions']) if r['account_key']==row['account_key'] and r['cutoff']==row['cutoff']),None)
+                        if old:row['revise']=old['confirmation_id']
+                else:save_settlement(db,view,body,state)
+            elif action == 'confirm':
                 if body.get('token') != token(state, source):
                     raise ReviewError('reconciliation_conflict',409)
-                p = preview(state, source, body.get('rows'))
+                confirmation_rows=body.get('rows')
+            if confirmation_rows is not None:
+                p = preview(state, source, confirmation_rows)
                 if not p['count']:
                     raise ReviewError('no_actual_values')
                 for i,r in enumerate(p['rows']):
                     r = dict(r, confirmation_id=r['revise'] or request_id+'-'+str(i),
-                             recorded_at=now(), actor='local-editor', source='manual_actual',
+                             recorded_at=now(), actor='local-editor', source='manual_bank_review' if action=='bank_approve' else 'manual_actual',
                              version=state['version']+1)
                     db.execute('INSERT INTO reconciliation_versions(confirmation_id,payload) VALUES(?,?)',
                                (r['confirmation_id'],json.dumps(r,ensure_ascii=False)))
@@ -359,8 +378,8 @@ def handle(paths, method, raw=b''):
                 for a in catalog(state, source):
                     if a['id'] in keys:
                         db.execute('INSERT OR IGNORE INTO reconciliation_accounts VALUES(?,?)',(a['id'],json.dumps(a,ensure_ascii=False)))
-                db.execute('DELETE FROM reconciliation_draft')
-            else:
+                if action=='confirm':db.execute('DELETE FROM reconciliation_draft')
+            elif action!='bank_settlement':
                 if body.get('version') != state['version']:
                     raise ReviewError('reconciliation_conflict',409)
                 if action == 'draft':

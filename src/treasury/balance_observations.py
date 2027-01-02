@@ -39,7 +39,7 @@ def summarize(records):
         if old and old['revision']==r['revision'] and old!=r:raise LedgerError('balance_revision_conflict')
         if not old or r['revision']>old['revision']:ids[key]=r
     active=list(ids.values());scopes={(r['owner_id'],r['scope_key']) for r in active}
-    included=[r for r in active if not any((r['owner_id'],p) in scopes for p in r.get('aggregate_parents',[]))]
+    included=[r for r in active if not r.get('review_reference_only') and not any((r['owner_id'],p) in scopes for p in r.get('aggregate_parents',[]))]
     def total(products):
         selected=[r for r in included if r['product'] in products and r['currency']=='TWD']
         if len({(r['owner_id'],r['scope_key'],r['currency']) for r in selected})!=len(selected):return None
@@ -70,7 +70,7 @@ def card_difference(amount, charges, coverage_confirmed=False):
     return text(money(amount)-known)
 
 
-def load_preview(paths,scope,on=None):
+def load_preview(paths,scope,on=None,overlay=True):
     path=paths.imports/'balance-preview.json'
     if not path.exists():return None
     check_path(path,False)
@@ -89,6 +89,9 @@ def load_preview(paths,scope,on=None):
     result['snapshot_dates']=sorted({r['date'] for r in records if r['product'] in ('bank','emoney')})
     result['scenario_requests']=[r for r in data.get('scenario_requests',[]) if scope=='all' or r['owner_id']==scope]
     result['missing']=data.get('missing',[]) if scope=='all' else []
+    if overlay:
+        from .bank_review import overlay_balances
+        overlay_balances(paths,result,scope,on)
     return result
 
 
@@ -109,6 +112,10 @@ def settlement_scenarios(preview,settlements):
 
 def apply_overview(paths, report):
     """User-selected snapshot presentation; never changes cash or performance history."""
+    from .bank_review import apply_settlements
+    from .account_reconciliation import read
+    settlements=report.get('analytics',{}).get('settlements')
+    if settlements:apply_settlements(read(paths),settlements)
     preview=load_preview(paths,report['scope_id'],report.get('as_of'))
     if not preview:return report
     analytics=report.setdefault('analytics',{})

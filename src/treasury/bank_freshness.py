@@ -29,7 +29,8 @@ def project(paths, scope, observations):
         b=bank(key,LABELS.get(key,r['institution']))
         b['balances'].append(dict(label=r['label'],amount=r['amount'],currency=r['currency'],
             as_of=r['date'],time=r.get('time'),
-            source='本人確認快照' if r.get('user_confirmed') else '已核對快照' if r.get('verified') else '手動餘額快照'))
+            confirmed_at=r.get('confirmed_at'),
+            source='人工確認後推算' if r.get('review_basis') else '本人確認快照' if r.get('user_confirmed') else '已核對快照' if r.get('verified') else '手動餘額快照'))
     # Mail aggregates are global. Never embed them in another owner's export.
     if scope!='all':return dict(banks=list(banks.values()),last_successful_sync=None,sync_status='scope_limited')
     index=load(paths)

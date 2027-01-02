@@ -19,7 +19,7 @@ def verify(path):
     db=sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)
     try:
         if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('integrity_check_failed')
-        if db.execute('PRAGMA user_version').fetchone()[0]!=1:raise ValueError('unsupported_version')
+        if db.execute('PRAGMA user_version').fetchone()[0]not in (1,2):raise ValueError('unsupported_version')
         from .account_reconciliation import read
         state=read(None,db)
         return dict(version=state['version'],accounts=len(state['accounts']),versions=len(state['versions']),integrity='ok')

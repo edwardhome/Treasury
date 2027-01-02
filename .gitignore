@@ -140,3 +140,4 @@ fin05/
 
 # Isolated review-store migration, not a financial ledger migration.
 !/migrations/reconciliation_001.sql
+!/migrations/reconciliation_002.sql
