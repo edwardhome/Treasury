@@ -43,7 +43,7 @@ class BackupDiagnosticTests(unittest.TestCase):
             result=subprocess.CompletedProcess([],128,secret.encode(),stderr.encode())
             with patch('treasury.backup_job.subprocess.run',return_value=result):
                 with self.assertRaises(BackupCommandError) as c:run(['git','push','https://user:'+secret+'@example.test/private'],cwd='/private/'+secret)
-            d=c.exception.diagnostic;encoded=json.dumps(d)
+            d=c.exception.diagnostic;encoded=json.dumps(d)+str(c.exception)+repr(c.exception)
             self.assertIn(code,d['reason_codes']);self.assertEqual(d['stage'],'git_push')
             self.assertEqual(d['exit_code'],128);self.assertFalse(d['raw_output_logged'])
             for private in (secret,'example.test','/private/','arbitrary private response'):

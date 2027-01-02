@@ -33,6 +33,9 @@ DIAGNOSTICS = (
 class BackupCommandError(LedgerError):
     def __init__(self, program, stage, elapsed, returncode=None, stderr=b'', timed_out=False, os_errno=None):
         super().__init__('backup_command_timeout' if timed_out else 'backup_command_failed_'+program)
+        # Exception.__new__ initially captures constructor arguments, including
+        # stderr. Replace them so even an unexpected traceback cannot echo it.
+        self.args=(self.category,)
         decoded=stderr.decode('utf-8','replace') if isinstance(stderr,bytes) else (stderr or '')
         codes=[name for name,pattern in DIAGNOSTICS if re.search(pattern,decoded,re.I)]
         if returncode is not None and returncode<0:codes.append('process_signalled')
