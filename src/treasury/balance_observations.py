@@ -92,6 +92,8 @@ def load_preview(paths,scope,on=None,overlay=True):
     if overlay:
         from .bank_review import overlay_balances
         overlay_balances(paths,result,scope,on)
+    from .bank_profiles import load as load_profiles
+    result['account_directory']=load_profiles(paths,scope)
     return result
 
 

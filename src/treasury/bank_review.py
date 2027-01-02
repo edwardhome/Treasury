@@ -56,6 +56,9 @@ def listing(paths,state=None,source=None):
     for r in (preview or {}).get('rows',[]):
         if r['product']=='bank' and r['currency']=='TWD':
             observations[key(r['owner_id'],r.get('account_id') or 'candidate:'+r['scope_key'],'book')]=r
+    from .bank_profiles import load as load_profiles
+    profiles=load_profiles(paths)
+    account_profiles={p['account_key']:p for p in profiles if p.get('account_key')}
     balances=[]
     for row in m['items']:
         a=row['account']
@@ -67,7 +70,7 @@ def listing(paths,state=None,source=None):
             actual=candidate['amount'];as_of=candidate['date']+('T'+candidate['time']+':00+08:00' if candidate.get('time') else '')
             basis='原有餘額快照'
         last=row['history'][-1] if row['history'] else None
-        balances.append(dict(id=a['id'],label=a['label'],institution=candidate['institution'] if candidate else None,owner_id=a['owner_id'],currency=a['currency'],amount=actual,
+        balances.append(dict(id=a['id'],profile=account_profiles.get(a['id']),label=a['label'],institution=candidate['institution'] if candidate else None,owner_id=a['owner_id'],currency=a['currency'],amount=actual,
             basis=basis if actual is not None else '尚無餘額',as_of=as_of,kind='帳面餘額',
             reviewed=bool(last and not row['flows'] and actual==row['confirmed']),reviewed_at=last['recorded_at'] if last else None,
             pending_differences=sum(h['difference_state']=='pending' for h in row['history']),pending_flows=len(row['pending'])))

@@ -45,6 +45,28 @@ class BankReviewTests(unittest.TestCase):
     def call(self,body):return R.handle(self.paths,'PUT',json.dumps(body).encode())
     def approve(self,accounts):return self.call(self.body(action='bank_approve',accounts=accounts))
     def receive(self,status='received'):return self.call(self.body(action='bank_settlement',group_key='synthetic-group',status=status))
+    def test_usage_profiles_do_not_create_accounts_or_change_money(self):
+        path=self.paths.imports/'bank-profiles.json'
+        profiles=[dict(owner_id='self',institution='範例甲銀行',usage='active',note='日常使用'),
+                  dict(owner_id='self',institution='範例甲銀行',usage='inactive',account_key=A['id'],settlement_broker='範例證券'),
+                  dict(owner_id='self',institution='範例乙銀行',usage='card_payment',note='通常保持低餘額'),
+                  dict(owner_id='other',institution='私人機構',usage='unused')]
+        before=self.view();path.write_text(json.dumps(dict(version=1,profiles=profiles)))
+        after=self.view()
+        self.assertEqual([(r['id'],r['amount']) for r in before['balances']],[(r['id'],r['amount']) for r in after['balances']])
+        self.assertEqual(after['balances'][0]['profile']['settlement_broker'],'範例證券')
+        self.assertNotEqual(before['token'],after['token'])
+        preview=load_preview(self.paths,'self')
+        self.assertEqual(len(preview['account_directory']),3)
+        self.assertNotIn('私人機構',json.dumps(preview,ensure_ascii=False))
+        self.assertEqual(preview['scenarios']['bank_only'],'1000')
+        self.assertEqual(hashlib.sha256(self.paths.db.read_bytes()).hexdigest(),self.original)
+        self.assertFalse(R.dbpath(self.paths).exists())
+        from treasury.bank_profiles import load
+        for bad in [dict(profiles=profiles),dict(version=1,profiles=[dict(profiles[0],amount='0')]),dict(version=1,profiles=profiles+profiles[:1])]:
+            path.write_text(json.dumps(bad))
+            with self.assertRaises(R.LedgerError):load(self.paths)
+
     def test_batch_zero_idempotent_atomic_and_formal_unchanged(self):
         self.assertFalse(R.dbpath(self.paths).exists());self.view();self.assertFalse(R.dbpath(self.paths).exists())
         body=self.body(action='bank_approve',accounts=[{'id':A['id']},{'id':C['id']}]);self.call(body);self.call(body)
